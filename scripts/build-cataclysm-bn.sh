@@ -27,9 +27,9 @@ echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
 
 echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
-mkdir -p /tmp/Cataclysm-BN/data/shaders
+mkdir -p /tmp/Cataclysm-BN/data
 curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
-    | tar -xz --wildcards --strip-components=2 -C /tmp/Cataclysm-BN/data/shaders "*/data/shaders/*"
+    | tar -xz --wildcards --strip-components=2 -C /tmp/Cataclysm-BN/data "*/data/shaders"
 echo "Extracted pre-compiled shaders into data/shaders:"
 ls -l /tmp/Cataclysm-BN/data/shaders/
 
