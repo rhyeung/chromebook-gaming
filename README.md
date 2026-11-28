@@ -79,11 +79,16 @@ sudo update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llv
 git clone --filter=blob:none https://github.com/cataclysmbn/Cataclysm-BN.git
 cd Cataclysm-BN
 
-# Crucial for ARM64: disable incompatible x86_64 DirectXShaderCompiler download
-sed -i "s/set(SDLSHADERCROSS_DXC ON)/set(SDLSHADERCROSS_DXC OFF)/g" $(grep -rl "SDLSHADERCROSS_DXC" .)
+# Prepare shader placeholders (bypasses x86_64 DirectXShaderCompiler on ARM64)
+mkdir -p data/shaders
+for hlsl in src/shaders/*.hlsl; do
+    base=$(basename "$hlsl" .hlsl)
+    touch "data/shaders/${base}.spv"
+    touch "data/shaders/${base}.msl"
+done
 
-# Configure using linux-slim preset without translations
-cmake --preset linux-slim -DLANGUAGES=none
+# Configure using linux-slim preset without translations and without Shadercross DXC
+cmake --preset linux-slim -DLANGUAGES=none -DBUILD_SHADERCROSS=OFF
 
 # Compile (safe for 4GB RAM with -j 2)
 cmake --build --preset linux-slim -j 2

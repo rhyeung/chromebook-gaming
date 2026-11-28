@@ -25,16 +25,23 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
-    sed -i "s/set(SDLSHADERCROSS_DXC ON)/set(SDLSHADERCROSS_DXC OFF)/g" $(grep -rl "SDLSHADERCROSS_DXC" /tmp/Cataclysm-BN)
 
-echo "==> [3/5] Configuring CMake..."
+echo "==> [3/5] Injecting official pre-compiled shaders..."
+mkdir -p /tmp/Cataclysm-BN/data/shaders
+if [ -d "/workspace/precompiled-shaders" ]; then
+    cp -r /workspace/precompiled-shaders/* /tmp/Cataclysm-BN/data/shaders/
+    echo "Copied pre-compiled shaders into data/shaders:"
+    ls -l /tmp/Cataclysm-BN/data/shaders/
+fi
+
+echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF..."
 cd /tmp/Cataclysm-BN
-cmake --preset linux-slim -DLANGUAGES=none
+cmake --preset linux-slim -DLANGUAGES=none -DBUILD_SHADERCROSS=OFF
 
-echo "==> [4/5] Compiling with $(nproc) ARM64 cores..."
+echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
 cmake --build --preset linux-slim -j $(nproc)
 
-echo "==> [5/5] Packaging .deb and .tar.gz artifacts..."
+echo "==> Assembling .deb and .tar.gz packages..."
 PKG_NAME="cataclysm-bn_${VERSION}_arm64"
 STAGING_DIR="/tmp/${PKG_NAME}"
 PORTABLE_DIR="/tmp/cataclysm-bn-portable-${VERSION}-linux-arm64"
@@ -58,7 +65,7 @@ cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$STAGING_D
 mkdir -p "$PORTABLE_DIR/lib"
 cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$PORTABLE_DIR/lib/" 2>/dev/null || true
 
-# 3. Game Assets
+# 3. Game Assets (including generated shaders)
 cp -r /tmp/Cataclysm-BN/data "$STAGING_DIR/usr/share/cataclysm-bn/"
 cp -r /tmp/Cataclysm-BN/gfx "$STAGING_DIR/usr/share/cataclysm-bn/"
 cp -r /tmp/Cataclysm-BN/mods "$STAGING_DIR/usr/share/cataclysm-bn/"
