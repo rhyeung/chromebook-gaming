@@ -25,7 +25,7 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
-    sed -i "s/set(SDLSHADERCROSS_DXC ON)/set(SDLSHADERCROSS_DXC OFF)/" /tmp/Cataclysm-BN/build-scripts/Shadercross.cmake
+    sed -i "s/set(SDLSHADERCROSS_DXC ON)/set(SDLSHADERCROSS_DXC OFF)/g" $(grep -rl "SDLSHADERCROSS_DXC" /tmp/Cataclysm-BN)
 
 echo "==> [3/5] Configuring CMake..."
 cd /tmp/Cataclysm-BN
