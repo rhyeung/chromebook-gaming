@@ -12,14 +12,14 @@ permissions:
   contents: write
 
 jobs:
-  resolve-version:
-    name: Resolve Target Version
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.get_version.outputs.tag }}
-      version: ${{ steps.get_version.outputs.version }}
+  build-arm64:
+    name: Build & Package Debian 12 ARM64
+    runs-on: ubuntu-24.04-arm
     steps:
-      - name: Determine Latest Stable Version
+      - name: Checkout chromebook-gaming
+        uses: actions/checkout@v4
+
+      - name: Determine Target Version
         id: get_version
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -42,53 +42,10 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "version=$CLEAN_VER" >> $GITHUB_OUTPUT
 
-  generate-shaders:
-    name: Generate Shader Artifacts (x86_64)
-    needs: resolve-version
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Cataclysm-BN (${{ needs.resolve-version.outputs.tag }})
-        uses: actions/checkout@v4
-        with:
-          repository: cataclysmbn/Cataclysm-BN
-          ref: ${{ needs.resolve-version.outputs.tag }}
-
-      - name: Install Shadercross Dependencies
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y autoconf autoconf-archive automake libtool libltdl-dev
-
-      - name: Install Shadercross
-        run: bash build-scripts/install-shadercross-vcpkg.sh
-
-      - name: Generate Shaders
-        run: bash build-scripts/generate-shaders.sh
-
-      - name: Upload Generated Shaders
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-shaders
-          path: data/shaders/
-          if-no-files-found: error
-
-  build-arm64:
-    name: Build & Package Debian 12 ARM64
-    needs: [resolve-version, generate-shaders]
-    runs-on: ubuntu-24.04-arm
-    steps:
-      - name: Checkout chromebook-gaming
-        uses: actions/checkout@v4
-
-      - name: Download Pre-compiled Shaders
-        uses: actions/download-artifact@v4
-        with:
-          name: generated-shaders
-          path: precompiled-shaders
-
       - name: Build and Package inside Debian 12 Bookworm ARM64 Container
         env:
-          TAG: ${{ needs.resolve-version.outputs.tag }}
-          VERSION: ${{ needs.resolve-version.outputs.version }}
+          TAG: ${{ steps.get_version.outputs.tag }}
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
           docker run --rm \
             -v "$PWD":/workspace \
@@ -99,30 +56,30 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: "cataclysm-bn-${{ needs.resolve-version.outputs.tag }}"
-          name: "Cataclysm: Bright Nights ${{ needs.resolve-version.outputs.tag }} (ARM64)"
+          tag_name: "cataclysm-bn-${{ steps.get_version.outputs.tag }}"
+          name: "Cataclysm: Bright Nights ${{ steps.get_version.outputs.tag }} (ARM64)"
           body: |
-            ## Cataclysm: Bright Nights ${{ needs.resolve-version.outputs.tag }} (ARM64)
+            ## Cataclysm: Bright Nights ${{ steps.get_version.outputs.tag }} (ARM64)
 
             Native 64-bit ARM (`aarch64`) build of Cataclysm: Bright Nights with SDL3 graphical tiles and sound.
 
             ### Targeted Platform
             - **OS / Runtime**: Compiled inside native **Debian 12 Bookworm ARM64** (`GLIBC >= 2.36`).
-            - **Shaders**: Offline pre-compiled SPIR-V and MSL shaders using official Cataclysm-BN pipeline.
+            - **Shaders**: Official upstream pre-compiled SPIR-V and MSL shaders.
             - **Compatibility**: Guaranteed compatibility with ChromeOS Crostini, Debian 12 Bookworm, Ubuntu 22.04 / 24.04 ARM, and 64-bit Raspberry Pi OS.
 
             ### Installation via .deb
             ```bash
-            sudo apt install ./cataclysm-bn_${{ needs.resolve-version.outputs.version }}_arm64.deb
+            sudo apt install ./cataclysm-bn_${{ steps.get_version.outputs.version }}_arm64.deb
             ```
             Once installed, you can launch the game directly from your ChromeOS / Linux application menu or run `cataclysm-bn` in terminal.
 
             ### Portable Archive (.tar.gz)
             ```bash
-            tar -xzf cataclysm-bn_${{ needs.resolve-version.outputs.version }}_linux-arm64.tar.gz
-            cd cataclysm-bn-portable-${{ needs.resolve-version.outputs.version }}-linux-arm64
+            tar -xzf cataclysm-bn_${{ steps.get_version.outputs.version }}_linux-arm64.tar.gz
+            cd cataclysm-bn-portable-${{ steps.get_version.outputs.version }}-linux-arm64
             ./run.sh
             ```
           files: |
-            cataclysm-bn_${{ needs.resolve-version.outputs.version }}_arm64.deb
-            cataclysm-bn_${{ needs.resolve-version.outputs.version }}_linux-arm64.tar.gz
+            cataclysm-bn_${{ steps.get_version.outputs.version }}_arm64.deb
+            cataclysm-bn_${{ steps.get_version.outputs.version }}_linux-arm64.tar.gz

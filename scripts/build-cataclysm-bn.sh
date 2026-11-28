@@ -26,13 +26,12 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
 
-echo "==> [3/5] Injecting official pre-compiled shaders..."
+echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
 mkdir -p /tmp/Cataclysm-BN/data/shaders
-if [ -d "/workspace/precompiled-shaders" ]; then
-    cp -r /workspace/precompiled-shaders/* /tmp/Cataclysm-BN/data/shaders/
-    echo "Copied pre-compiled shaders into data/shaders:"
-    ls -l /tmp/Cataclysm-BN/data/shaders/
-fi
+curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
+    | tar -xz --strip-components=2 -C /tmp/Cataclysm-BN/data/shaders "*/data/shaders"
+echo "Extracted pre-compiled shaders into data/shaders:"
+ls -l /tmp/Cataclysm-BN/data/shaders/
 
 echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF..."
 cd /tmp/Cataclysm-BN
