@@ -1,0 +1,203 @@
+name: Build Cataclysm-BN (ARM64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Cataclysm-BN Git Tag / Release (leave empty for latest stable release)'
+        required: false
+        default: ''
+  schedule:
+    - cron: '0 4 * * 0' # Weekly check for new stable releases
+
+permissions:
+  contents: write
+
+jobs:
+  build-arm64:
+    name: Build & Release ARM64 Deb and Tarball
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout chromebook-gaming
+        uses: actions/checkout@v4
+
+      - name: Determine Latest Stable Version
+        id: get_version
+        run: |
+          USER_INPUT="${{ github.event.inputs.version_tag }}"
+          if [ -n "$USER_INPUT" ]; then
+            TAG="$USER_INPUT"
+          else
+            echo "Fetching latest stable release tag from cataclysmbn/Cataclysm-BN..."
+            TAG=$(curl -sL https://api.github.com/repos/cataclysmbn/Cataclysm-BN/releases/latest | jq -r .tag_name)
+          fi
+
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "Error: Failed to resolve Cataclysm-BN release tag." >&2
+            exit 1
+          fi
+
+          CLEAN_VER="${TAG#v}"
+          echo "Building Cataclysm-BN Tag: $TAG (Version: $CLEAN_VER)"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "version=$CLEAN_VER" >> $GITHUB_OUTPUT
+
+      - name: Check If Release Already Exists
+        id: check_release
+        run: |
+          TAG="${{ steps.get_version.outputs.tag }}"
+          RELEASE_TAG="cataclysm-bn-${TAG}"
+          echo "Checking if release $RELEASE_TAG already exists..."
+          STATUS_CODE=$(curl -s -o /dev/null -w "%{http_code}" https://api.github.com/repos/${{ github.repository }}/releases/tags/${RELEASE_TAG})
+          if [ "$STATUS_CODE" = "200" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "Release $RELEASE_TAG already exists. Skipping scheduled run."
+            echo "exists=true" >> $GITHUB_OUTPUT
+          else
+            echo "exists=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install Build Dependencies
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build mold ccache clang llvm \
+            pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
+            libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
+            libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
+            libasound2-dev libpulse-dev fakeroot jq
+
+      - name: Clone Cataclysm-BN (${{ steps.get_version.outputs.tag }})
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          TAG="${{ steps.get_version.outputs.tag }}"
+          git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
+
+      - name: Configure with CMake
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          cd /tmp/Cataclysm-BN
+          cmake --preset linux-slim -DLANGUAGES=none
+
+      - name: Compile (All ARM64 Cores)
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          cd /tmp/Cataclysm-BN
+          cmake --build --preset linux-slim -j $(nproc)
+
+      - name: Package .deb and .tar.gz
+        if: steps.check_release.outputs.exists == 'false'
+        run: |
+          VERSION="${{ steps.get_version.outputs.version }}"
+          PKG_NAME="cataclysm-bn_${VERSION}_arm64"
+          STAGING_DIR="/tmp/${PKG_NAME}"
+          PORTABLE_DIR="/tmp/cataclysm-bn-portable-${VERSION}-linux-arm64"
+
+          mkdir -p "$STAGING_DIR/DEBIAN"
+          mkdir -p "$STAGING_DIR/usr/games"
+          mkdir -p "$STAGING_DIR/usr/lib/cataclysm-bn"
+          mkdir -p "$STAGING_DIR/usr/share/cataclysm-bn"
+          mkdir -p "$STAGING_DIR/usr/share/applications"
+          mkdir -p "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps"
+
+          mkdir -p "$PORTABLE_DIR"
+
+          # 1. Binary
+          cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$STAGING_DIR/usr/games/cataclysm-bn"
+          chmod +x "$STAGING_DIR/usr/games/cataclysm-bn"
+          cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$PORTABLE_DIR/cataclysm-bn"
+          chmod +x "$PORTABLE_DIR/cataclysm-bn"
+
+          # 2. Built SDL3 Shared Libraries
+          cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$STAGING_DIR/usr/lib/cataclysm-bn/" 2>/dev/null || true
+          mkdir -p "$PORTABLE_DIR/lib"
+          cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$PORTABLE_DIR/lib/" 2>/dev/null || true
+
+          # 3. Game Assets
+          cp -r /tmp/Cataclysm-BN/data "$STAGING_DIR/usr/share/cataclysm-bn/"
+          cp -r /tmp/Cataclysm-BN/gfx "$STAGING_DIR/usr/share/cataclysm-bn/"
+          cp -r /tmp/Cataclysm-BN/mods "$STAGING_DIR/usr/share/cataclysm-bn/"
+
+          cp -r /tmp/Cataclysm-BN/data "$PORTABLE_DIR/"
+          cp -r /tmp/Cataclysm-BN/gfx "$PORTABLE_DIR/"
+          cp -r /tmp/Cataclysm-BN/mods "$PORTABLE_DIR/"
+
+          # 4. Portable Launcher Script for tar.gz
+          cat << 'RUNNER' > "$PORTABLE_DIR/run.sh"
+#!/usr/bin/env bash
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+export LD_LIBRARY_PATH="$SCRIPT_DIR/lib:${LD_LIBRARY_PATH:-}"
+cd "$SCRIPT_DIR"
+exec ./cataclysm-bn "$@"
+RUNNER
+          chmod +x "$PORTABLE_DIR/run.sh"
+
+          # 5. Desktop Entry & Icon
+          cat << 'DESKTOP' > "$STAGING_DIR/usr/share/applications/cataclysm-bn.desktop"
+[Desktop Entry]
+Name=Cataclysm: Bright Nights
+Comment=Turn-based post-apocalyptic survival game
+Exec=cataclysm-bn
+Icon=cataclysm-bn
+Terminal=false
+Type=Application
+Categories=Game;RolePlaying;Simulation;
+DESKTOP
+
+          if [ -f /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png ]; then
+            cp /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps/cataclysm-bn.png"
+          fi
+
+          # 6. Debian Control Metadata
+          cat << CTRL > "$STAGING_DIR/DEBIAN/control"
+Package: cataclysm-bn
+Version: ${VERSION}
+Section: games
+Priority: optional
+Architecture: arm64
+Maintainer: Raymond Yeung <raymond.yeung@outlook.com.au>
+Depends: libc6, libgcc-s1, libstdc++6, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
+Description: Cataclysm: Bright Nights (Native ARM64 Build)
+ Turn-based survival game set in a post-apocalyptic world.
+ Built natively for ARM64 Linux / ChromeOS Crostini with SDL3 tiles and sound.
+CTRL
+
+          # 7. Build .deb package
+          fakeroot dpkg-deb --build "$STAGING_DIR" "${PKG_NAME}.deb"
+
+          # 8. Build .tar.gz archive
+          tar -czvf "cataclysm-bn_${VERSION}_linux-arm64.tar.gz" -C /tmp "cataclysm-bn-portable-${VERSION}-linux-arm64"
+
+          echo "deb_file=${PKG_NAME}.deb" >> $GITHUB_OUTPUT
+          echo "tar_file=cataclysm-bn_${VERSION}_linux-arm64.tar.gz" >> $GITHUB_OUTPUT
+
+      - name: Create GitHub Release
+        if: steps.check_release.outputs.exists == 'false'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "cataclysm-bn-${{ steps.get_version.outputs.tag }}"
+          name: "Cataclysm: Bright Nights ${{ steps.get_version.outputs.tag }} (ARM64)"
+          body: |
+            ## Cataclysm: Bright Nights ${{ steps.get_version.outputs.tag }} (ARM64)
+
+            Native 64-bit ARM (`aarch64`) build of Cataclysm: Bright Nights with SDL3 graphical tiles and sound.
+
+            ### Targeted Platform
+            - **Architecture**: ARM64 (`aarch64`)
+            - **Compatibility**: ChromeOS Crostini, Debian 12 Bookworm, Ubuntu 22.04 / 24.04 ARM, Raspberry Pi OS (64-bit).
+
+            ### Installation via .deb
+            ```bash
+            sudo apt install ./cataclysm-bn_${{ steps.get_version.outputs.version }}_arm64.deb
+            ```
+            Once installed, you can launch the game directly from your ChromeOS / Linux application menu or run `cataclysm-bn` in terminal.
+
+            ### Portable Archive (.tar.gz)
+            ```bash
+            tar -xzf cataclysm-bn_${{ steps.get_version.outputs.version }}_linux-arm64.tar.gz
+            cd cataclysm-bn-portable-${{ steps.get_version.outputs.version }}-linux-arm64
+            ./run.sh
+            ```
+          files: |
+            cataclysm-bn_${{ steps.get_version.outputs.version }}_arm64.deb
+            cataclysm-bn_${{ steps.get_version.outputs.version }}_linux-arm64.tar.gz
