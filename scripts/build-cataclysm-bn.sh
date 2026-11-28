@@ -26,42 +26,92 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
 
-echo "==> Patching Debian 12 compatibility in Cataclysm-BN..."
-# Debian 12 ships GCC 12 (libstdc++-12), which lacks std::ranges::contains and std::ranges::to in <ranges>.
-# Replace the 4 occurrences with standard C++20 equivalents:
-sed -i 's/std::ranges::contains( ids, category_id )/std::ranges::find( ids, category_id ) != ids.end()/g' /tmp/Cataclysm-BN/src/action.cpp
-sed -i 's/std::ranges::contains( lua_category_ids, "debug" )/std::ranges::find( lua_category_ids, "debug" ) != lua_category_ids.end()/g' /tmp/Cataclysm-BN/src/action.cpp
-sed -i 's/std::ranges::contains( valid, selection.value() )/std::ranges::find( valid, selection.value() ) != valid.end()/g' /tmp/Cataclysm-BN/src/action.cpp
+echo "==> Creating C++23 ranges polyfill for Debian 12 (libstdc++-12)..."
+mkdir -p /tmp/Cataclysm-BN/src/compat
+cat << 'EOF' > /tmp/Cataclysm-BN/src/compat/ranges_compat.h
+#pragma once
+#include <vector>
+#include <string>
+#include <set>
+#include <map>
+#include <unordered_set>
+#include <ranges>
+#include <algorithm>
+#include <functional>
+#include <iterator>
 
-# Replace | std::ranges::to<std::vector>() with explicit vector collection
-python3 - << 'PYEOF'
-path = "/tmp/Cataclysm-BN/src/action.cpp"
-with open(path, "r", encoding="utf-8") as f:
-    content = f.read()
+namespace std {
+namespace ranges {
 
-target = """            auto extra_categories = lua_category_ids
-            | std::views::filter( [&]( const std::string & category ) {
-                return !is_action_menu_base_category( category ) &&
-                       category != "debug" &&
-                       category != "back";
-            } )
-            | std::ranges::to<std::vector>();"""
+template<typename R, typename T, typename Proj = std::identity>
+constexpr bool contains(R&& r, const T& value, Proj proj = {}) {
+    for (auto&& elem : r) {
+        if (std::invoke(proj, elem) == value) {
+            return true;
+        }
+    }
+    return false;
+}
 
-replacement = """            std::vector<std::string> extra_categories;
-            for( const auto &category : lua_category_ids ) {
-                if( !is_action_menu_base_category( category ) && category != "debug" && category != "back" ) {
-                    extra_categories.push_back( category );
-                }
-            }"""
+template<template<typename...> class C>
+struct to_adapter_helper {
+    template<typename R>
+    friend auto operator|(R&& r, to_adapter_helper) {
+        using value_t = std::ranges::range_value_t<R>;
+        C<value_t> result;
+        for (auto&& x : r) {
+            if constexpr (requires { result.push_back(x); }) {
+                result.push_back(x);
+            } else if constexpr (requires { result.insert(x); }) {
+                result.insert(x);
+            }
+        }
+        return result;
+    }
+};
 
-if target in content:
-    content = content.replace(target, replacement)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(content)
-    print("Successfully patched extra_categories std::ranges::to")
-else:
-    print("Warning: target not found in action.cpp")
-PYEOF
+template<typename TargetContainer>
+struct to_type_adapter_helper {
+    template<typename R>
+    friend auto operator|(R&& r, to_type_adapter_helper) {
+        TargetContainer result;
+        for (auto&& x : r) {
+            if constexpr (requires { result.push_back(x); }) {
+                result.push_back(x);
+            } else if constexpr (requires { result.insert(x); }) {
+                result.insert(x);
+            }
+        }
+        return result;
+    }
+};
+
+template<template<typename...> class C>
+constexpr auto to() {
+    return to_adapter_helper<C>{};
+}
+
+template<typename TargetContainer>
+constexpr auto to() {
+    return to_type_adapter_helper<TargetContainer>{};
+}
+
+template<typename TargetContainer, typename R>
+TargetContainer to(R&& r) {
+    TargetContainer result;
+    for (auto&& x : r) {
+        if constexpr (requires { result.push_back(x); }) {
+            result.push_back(x);
+        } else if constexpr (requires { result.insert(x); }) {
+            result.insert(x);
+        }
+    }
+    return result;
+}
+
+}
+}
+EOF
 
 echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
 mkdir -p /tmp/Cataclysm-BN/data
@@ -70,13 +120,14 @@ curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}
 echo "Extracted pre-compiled shaders into data/shaders:"
 ls -l /tmp/Cataclysm-BN/data/shaders/
 
-echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF..."
+echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF and polyfill..."
 cd /tmp/Cataclysm-BN
 cmake --preset linux-slim \
     -DCMAKE_BUILD_TYPE=Release \
     -DLANGUAGES=none \
     -DTESTS=OFF \
-    -DBUILD_SHADERCROSS=OFF
+    -DBUILD_SHADERCROSS=OFF \
+    -DCMAKE_CXX_FLAGS="-include /tmp/Cataclysm-BN/src/compat/ranges_compat.h"
 
 echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
 cmake --build --preset linux-slim -j $(nproc)
