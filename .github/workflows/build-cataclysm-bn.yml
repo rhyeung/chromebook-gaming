@@ -20,14 +20,7 @@ jobs:
   check-and-build:
     name: Build & Release ARM64 Deb and Tarball
     runs-on: ubuntu-24.04-arm
-    # Run build inside pure Debian 12 Bookworm container to guarantee 100% GLIBC 2.36 compatibility
-    container: debian:bookworm-slim
     steps:
-      - name: Install Base Container Tools
-        run: |
-          apt-get update -y
-          apt-get install -y --no-install-recommends ca-certificates curl jq git fakeroot
-
       - name: Checkout chromebook-gaming
         uses: actions/checkout@v4
 
@@ -71,90 +64,90 @@ jobs:
             echo "build_needed=true" >> $GITHUB_OUTPUT
           fi
 
-      - name: Install Build Dependencies (Debian 12 Bookworm)
+      - name: Build and Package inside Debian 12 Bookworm ARM64 Container
         if: steps.check_release.outputs.build_needed == 'true'
+        env:
+          TAG: ${{ steps.get_version.outputs.tag }}
+          VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          apt-get update -y
-          apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build mold ccache clang-22 llvm-22 \
-            pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
-            libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
-            libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
-            libasound2-dev libpulse-dev
+          docker run --rm \
+            -v "$PWD":/workspace \
+            -w /workspace \
+            -e TAG="$TAG" \
+            -e VERSION="$VERSION" \
+            debian:bookworm-slim bash -c '
+              set -euo pipefail
 
-          # Set Clang 22 as default compiler and toolchain
-          update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
-          update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
-          update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 100
-          update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22 100
+              echo "==> [1/5] Installing Debian 12 Bookworm build dependencies..."
+              apt-get update -y
+              apt-get install -y --no-install-recommends \
+                build-essential cmake ninja-build mold ccache clang-22 llvm-22 \
+                pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
+                libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
+                libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
+                libasound2-dev libpulse-dev git fakeroot ca-certificates
 
-      - name: Clone Cataclysm-BN (${{ steps.get_version.outputs.tag }})
-        if: steps.check_release.outputs.build_needed == 'true'
-        run: |
-          TAG="${{ steps.get_version.outputs.tag }}"
-          git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
+              update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
+              update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
+              update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 100
+              update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22 100
 
-      - name: Configure with CMake
-        if: steps.check_release.outputs.build_needed == 'true'
-        run: |
-          cd /tmp/Cataclysm-BN
-          cmake --preset linux-slim -DLANGUAGES=none
+              echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
+              git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
 
-      - name: Compile (All ARM64 Cores)
-        if: steps.check_release.outputs.build_needed == 'true'
-        run: |
-          cd /tmp/Cataclysm-BN
-          cmake --build --preset linux-slim -j $(nproc)
+              echo "==> [3/5] Configuring CMake..."
+              cd /tmp/Cataclysm-BN
+              cmake --preset linux-slim -DLANGUAGES=none
 
-      - name: Package .deb and .tar.gz
-        if: steps.check_release.outputs.build_needed == 'true'
-        run: |
-          VERSION="${{ steps.get_version.outputs.version }}"
-          PKG_NAME="cataclysm-bn_${VERSION}_arm64"
-          STAGING_DIR="/tmp/${PKG_NAME}"
-          PORTABLE_DIR="/tmp/cataclysm-bn-portable-${VERSION}-linux-arm64"
+              echo "==> [4/5] Compiling with $(nproc) ARM64 cores..."
+              cmake --build --preset linux-slim -j $(nproc)
 
-          mkdir -p "$STAGING_DIR/DEBIAN"
-          mkdir -p "$STAGING_DIR/usr/games"
-          mkdir -p "$STAGING_DIR/usr/lib/cataclysm-bn"
-          mkdir -p "$STAGING_DIR/usr/share/cataclysm-bn"
-          mkdir -p "$STAGING_DIR/usr/share/applications"
-          mkdir -p "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps"
+              echo "==> [5/5] Packaging .deb and .tar.gz artifacts..."
+              PKG_NAME="cataclysm-bn_${VERSION}_arm64"
+              STAGING_DIR="/tmp/${PKG_NAME}"
+              PORTABLE_DIR="/tmp/cataclysm-bn-portable-${VERSION}-linux-arm64"
 
-          mkdir -p "$PORTABLE_DIR"
+              mkdir -p "$STAGING_DIR/DEBIAN"
+              mkdir -p "$STAGING_DIR/usr/games"
+              mkdir -p "$STAGING_DIR/usr/lib/cataclysm-bn"
+              mkdir -p "$STAGING_DIR/usr/share/cataclysm-bn"
+              mkdir -p "$STAGING_DIR/usr/share/applications"
+              mkdir -p "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps"
 
-          # 1. Binary
-          cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$STAGING_DIR/usr/games/cataclysm-bn"
-          chmod +x "$STAGING_DIR/usr/games/cataclysm-bn"
-          cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$PORTABLE_DIR/cataclysm-bn"
-          chmod +x "$PORTABLE_DIR/cataclysm-bn"
+              mkdir -p "$PORTABLE_DIR"
 
-          # 2. Built SDL3 Shared Libraries
-          cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$STAGING_DIR/usr/lib/cataclysm-bn/" 2>/dev/null || true
-          mkdir -p "$PORTABLE_DIR/lib"
-          cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$PORTABLE_DIR/lib/" 2>/dev/null || true
+              # 1. Binary
+              cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$STAGING_DIR/usr/games/cataclysm-bn"
+              chmod +x "$STAGING_DIR/usr/games/cataclysm-bn"
+              cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$PORTABLE_DIR/cataclysm-bn"
+              chmod +x "$PORTABLE_DIR/cataclysm-bn"
 
-          # 3. Game Assets
-          cp -r /tmp/Cataclysm-BN/data "$STAGING_DIR/usr/share/cataclysm-bn/"
-          cp -r /tmp/Cataclysm-BN/gfx "$STAGING_DIR/usr/share/cataclysm-bn/"
-          cp -r /tmp/Cataclysm-BN/mods "$STAGING_DIR/usr/share/cataclysm-bn/"
+              # 2. Built SDL3 Shared Libraries
+              cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$STAGING_DIR/usr/lib/cataclysm-bn/" 2>/dev/null || true
+              mkdir -p "$PORTABLE_DIR/lib"
+              cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$PORTABLE_DIR/lib/" 2>/dev/null || true
 
-          cp -r /tmp/Cataclysm-BN/data "$PORTABLE_DIR/"
-          cp -r /tmp/Cataclysm-BN/gfx "$PORTABLE_DIR/"
-          cp -r /tmp/Cataclysm-BN/mods "$PORTABLE_DIR/"
+              # 3. Game Assets
+              cp -r /tmp/Cataclysm-BN/data "$STAGING_DIR/usr/share/cataclysm-bn/"
+              cp -r /tmp/Cataclysm-BN/gfx "$STAGING_DIR/usr/share/cataclysm-bn/"
+              cp -r /tmp/Cataclysm-BN/mods "$STAGING_DIR/usr/share/cataclysm-bn/"
 
-          # 4. Portable Launcher Script for tar.gz
-          cat << 'RUNNER' > "$PORTABLE_DIR/run.sh"
+              cp -r /tmp/Cataclysm-BN/data "$PORTABLE_DIR/"
+              cp -r /tmp/Cataclysm-BN/gfx "$PORTABLE_DIR/"
+              cp -r /tmp/Cataclysm-BN/mods "$PORTABLE_DIR/"
+
+              # 4. Portable Launcher Script for tar.gz
+              cat << '\''RUNNER'\'' > "$PORTABLE_DIR/run.sh"
 #!/usr/bin/env bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export LD_LIBRARY_PATH="$SCRIPT_DIR/lib:${LD_LIBRARY_PATH:-}"
 cd "$SCRIPT_DIR"
 exec ./cataclysm-bn "$@"
 RUNNER
-          chmod +x "$PORTABLE_DIR/run.sh"
+              chmod +x "$PORTABLE_DIR/run.sh"
 
-          # 5. Desktop Entry & Icon
-          cat << 'DESKTOP' > "$STAGING_DIR/usr/share/applications/cataclysm-bn.desktop"
+              # 5. Desktop Entry & Icon
+              cat << '\''DESKTOP'\'' > "$STAGING_DIR/usr/share/applications/cataclysm-bn.desktop"
 [Desktop Entry]
 Name=Cataclysm: Bright Nights
 Comment=Turn-based post-apocalyptic survival game
@@ -165,12 +158,12 @@ Type=Application
 Categories=Game;RolePlaying;Simulation;
 DESKTOP
 
-          if [ -f /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png ]; then
-            cp /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps/cataclysm-bn.png"
-          fi
+              if [ -f /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png ]; then
+                cp /tmp/Cataclysm-BN/data/osx/AppIcon.iconset/icon_128x128.png "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps/cataclysm-bn.png"
+              fi
 
-          # 6. Debian Control Metadata
-          cat << CTRL > "$STAGING_DIR/DEBIAN/control"
+              # 6. Debian Control Metadata
+              cat << CTRL > "$STAGING_DIR/DEBIAN/control"
 Package: cataclysm-bn
 Version: ${VERSION}
 Section: games
@@ -183,11 +176,10 @@ Description: Cataclysm: Bright Nights (Native ARM64 Build)
  Built natively for ARM64 Linux / ChromeOS Crostini with SDL3 tiles and sound on Debian 12 Bookworm.
 CTRL
 
-          # 7. Build .deb package
-          fakeroot dpkg-deb --build "$STAGING_DIR" "${PKG_NAME}.deb"
-
-          # 8. Build .tar.gz archive
-          tar -czvf "cataclysm-bn_${VERSION}_linux-arm64.tar.gz" -C /tmp "cataclysm-bn-portable-${VERSION}-linux-arm64"
+              # 7. Assemble packages directly into workspace
+              fakeroot dpkg-deb --build "$STAGING_DIR" "/workspace/${PKG_NAME}.deb"
+              tar -czvf "/workspace/cataclysm-bn_${VERSION}_linux-arm64.tar.gz" -C /tmp "cataclysm-bn-portable-${VERSION}-linux-arm64"
+            '
 
       - name: Create GitHub Release
         if: steps.check_release.outputs.build_needed == 'true'
@@ -201,7 +193,7 @@ CTRL
             Native 64-bit ARM (`aarch64`) build of Cataclysm: Bright Nights with SDL3 graphical tiles and sound.
 
             ### Targeted Platform
-            - **OS / Runtime**: Compiled in native **Debian 12 Bookworm ARM64** (`GLIBC >= 2.36`).
+            - **OS / Runtime**: Compiled inside native **Debian 12 Bookworm ARM64** (`GLIBC >= 2.36`).
             - **Compatibility**: Guaranteed compatibility with ChromeOS Crostini, Debian 12 Bookworm, Ubuntu 22.04 / 24.04 ARM, and 64-bit Raspberry Pi OS.
 
             ### Installation via .deb
