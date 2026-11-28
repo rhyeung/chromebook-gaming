@@ -13,7 +13,6 @@ echo "==> [1/5] Installing Debian 12 Bookworm build dependencies..."
 apt-get update -y
 apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build mold ccache clang-22 llvm-22 \
-    libc++-22-dev libc++abi-22-dev \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
@@ -27,6 +26,43 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git /tmp/Cataclysm-BN
 
+echo "==> Patching Debian 12 compatibility in Cataclysm-BN..."
+# Debian 12 ships GCC 12 (libstdc++-12), which lacks std::ranges::contains and std::ranges::to in <ranges>.
+# Replace the 4 occurrences with standard C++20 equivalents:
+sed -i 's/std::ranges::contains( ids, category_id )/std::ranges::find( ids, category_id ) != ids.end()/g' /tmp/Cataclysm-BN/src/action.cpp
+sed -i 's/std::ranges::contains( lua_category_ids, "debug" )/std::ranges::find( lua_category_ids, "debug" ) != lua_category_ids.end()/g' /tmp/Cataclysm-BN/src/action.cpp
+sed -i 's/std::ranges::contains( valid, selection.value() )/std::ranges::find( valid, selection.value() ) != valid.end()/g' /tmp/Cataclysm-BN/src/action.cpp
+
+# Replace | std::ranges::to<std::vector>() with explicit vector collection
+python3 - << 'PYEOF'
+path = "/tmp/Cataclysm-BN/src/action.cpp"
+with open(path, "r", encoding="utf-8") as f:
+    content = f.read()
+
+target = """            auto extra_categories = lua_category_ids
+            | std::views::filter( [&]( const std::string & category ) {
+                return !is_action_menu_base_category( category ) &&
+                       category != "debug" &&
+                       category != "back";
+            } )
+            | std::ranges::to<std::vector>();"""
+
+replacement = """            std::vector<std::string> extra_categories;
+            for( const auto &category : lua_category_ids ) {
+                if( !is_action_menu_base_category( category ) && category != "debug" && category != "back" ) {
+                    extra_categories.push_back( category );
+                }
+            }"""
+
+if target in content:
+    content = content.replace(target, replacement)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    print("Successfully patched extra_categories std::ranges::to")
+else:
+    print("Warning: target not found in action.cpp")
+PYEOF
+
 echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
 mkdir -p /tmp/Cataclysm-BN/data
 curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
@@ -34,14 +70,13 @@ curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}
 echo "Extracted pre-compiled shaders into data/shaders:"
 ls -l /tmp/Cataclysm-BN/data/shaders/
 
-echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF and libc++..."
+echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF..."
 cd /tmp/Cataclysm-BN
 cmake --preset linux-slim \
     -DCMAKE_BUILD_TYPE=Release \
     -DLANGUAGES=none \
-    -DBUILD_SHADERCROSS=OFF \
-    -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
-    -DCMAKE_EXE_LINKER_FLAGS="-stdlib=libc++ -lc++abi"
+    -DTESTS=OFF \
+    -DBUILD_SHADERCROSS=OFF
 
 echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
 cmake --build --preset linux-slim -j $(nproc)
