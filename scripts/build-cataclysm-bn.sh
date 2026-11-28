@@ -16,7 +16,7 @@ apt-get install -y --no-install-recommends \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
-    libasound2-dev libpulse-dev git fakeroot ca-certificates
+    libasound2-dev libpulse-dev git fakeroot ca-certificates curl
 
 update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
 update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
