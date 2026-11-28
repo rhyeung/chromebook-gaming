@@ -13,6 +13,7 @@ echo "==> [1/5] Installing Debian 12 Bookworm build dependencies..."
 apt-get update -y
 apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build mold ccache clang-22 llvm-22 \
+    libc++-22-dev libc++abi-22-dev \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
@@ -33,9 +34,14 @@ curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}
 echo "Extracted pre-compiled shaders into data/shaders:"
 ls -l /tmp/Cataclysm-BN/data/shaders/
 
-echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF..."
+echo "==> [4/5] Configuring CMake with -DBUILD_SHADERCROSS=OFF and libc++..."
 cd /tmp/Cataclysm-BN
-cmake --preset linux-slim -DLANGUAGES=none -DBUILD_SHADERCROSS=OFF
+cmake --preset linux-slim \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DLANGUAGES=none \
+    -DBUILD_SHADERCROSS=OFF \
+    -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
+    -DCMAKE_EXE_LINKER_FLAGS="-stdlib=libc++ -lc++abi"
 
 echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
 cmake --build --preset linux-slim -j $(nproc)
@@ -51,17 +57,24 @@ mkdir -p "$STAGING_DIR/usr/lib/cataclysm-bn"
 mkdir -p "$STAGING_DIR/usr/share/cataclysm-bn"
 mkdir -p "$STAGING_DIR/usr/share/applications"
 mkdir -p "$STAGING_DIR/usr/share/icons/hicolor/128x128/apps"
-mkdir -p "$PORTABLE_DIR"
+mkdir -p "$PORTABLE_DIR/lib"
+
+BIN_PATH="/tmp/Cataclysm-BN/out/build/linux-slim/src/cataclysm-bn-tiles"
+if [ ! -f "$BIN_PATH" ]; then
+    # Fallback search if path varies by preset
+    BIN_PATH=$(find /tmp/Cataclysm-BN/out/build/linux-slim -name "cataclysm-bn-tiles" -type f -perm -111 | head -n 1)
+fi
+
+echo "Found binary at: $BIN_PATH"
 
 # 1. Executables
-cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$STAGING_DIR/usr/games/cataclysm-bn"
-chmod +x "$STAGING_DIR/usr/games/cataclysm-bn"
-cp /tmp/Cataclysm-BN/out/build/linux-slim/cataclysm-tiles "$PORTABLE_DIR/cataclysm-bn"
+cp "$BIN_PATH" "$STAGING_DIR/usr/lib/cataclysm-bn/cataclysm-bn-tiles"
+chmod +x "$STAGING_DIR/usr/lib/cataclysm-bn/cataclysm-bn-tiles"
+cp "$BIN_PATH" "$PORTABLE_DIR/cataclysm-bn"
 chmod +x "$PORTABLE_DIR/cataclysm-bn"
 
 # 2. Built SDL3 Shared Libraries
 cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$STAGING_DIR/usr/lib/cataclysm-bn/" 2>/dev/null || true
-mkdir -p "$PORTABLE_DIR/lib"
 cp -d /tmp/Cataclysm-BN/out/build/linux-slim/_deps/sdl3*-build/*.so* "$PORTABLE_DIR/lib/" 2>/dev/null || true
 
 # 3. Game Assets (including generated shaders)
@@ -73,7 +86,17 @@ cp -r /tmp/Cataclysm-BN/data "$PORTABLE_DIR/"
 cp -r /tmp/Cataclysm-BN/gfx "$PORTABLE_DIR/"
 cp -r /tmp/Cataclysm-BN/mods "$PORTABLE_DIR/"
 
-# 4. Portable Launcher Script for tar.gz
+# 4. Launcher Scripts
+# .deb launcher script: ensures SDL3 library path and data dir are found
+cat << 'RUNNER' > "$STAGING_DIR/usr/games/cataclysm-bn"
+#!/usr/bin/env bash
+export LD_LIBRARY_PATH="/usr/lib/cataclysm-bn:${LD_LIBRARY_PATH:-}"
+cd /usr/share/cataclysm-bn
+exec /usr/lib/cataclysm-bn/cataclysm-bn-tiles "$@"
+RUNNER
+chmod +x "$STAGING_DIR/usr/games/cataclysm-bn"
+
+# Portable runner script for tar.gz
 cat << 'RUNNER' > "$PORTABLE_DIR/run.sh"
 #!/usr/bin/env bash
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -107,7 +130,7 @@ Section: games
 Priority: optional
 Architecture: arm64
 Maintainer: Raymond Yeung <raymond.yeung@outlook.com.au>
-Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
+Depends: libc6 (>= 2.36), libgcc-s1, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
 Description: Cataclysm: Bright Nights (Native ARM64 Build)
  Turn-based survival game set in a post-apocalyptic world.
  Built natively for ARM64 Linux / ChromeOS Crostini with SDL3 tiles and sound on Debian 12 Bookworm.
