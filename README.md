@@ -79,6 +79,9 @@ sudo update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llv
 git clone --filter=blob:none https://github.com/cataclysmbn/Cataclysm-BN.git
 cd Cataclysm-BN
 
+# Crucial for ARM64: disable incompatible x86_64 DirectXShaderCompiler download
+sed -i "s/set(SDLSHADERCROSS_DXC ON)/set(SDLSHADERCROSS_DXC OFF)/" build-scripts/Shadercross.cmake
+
 # Configure using linux-slim preset without translations
 cmake --preset linux-slim -DLANGUAGES=none
 
