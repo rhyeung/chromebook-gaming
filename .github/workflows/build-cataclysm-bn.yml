@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build-arm64:
-    name: Build & Package Debian 12 ARM64
+    name: Build & Package ARM64
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout chromebook-gaming
@@ -42,16 +42,12 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "version=$CLEAN_VER" >> $GITHUB_OUTPUT
 
-      - name: Build and Package inside Debian 12 Bookworm ARM64 Container
+      - name: Build and Package Cataclysm-BN ARM64
         env:
           TAG: ${{ steps.get_version.outputs.tag }}
           VERSION: ${{ steps.get_version.outputs.version }}
         run: |
-          docker run --rm \
-            -v "$PWD":/workspace \
-            -w /workspace \
-            debian:bookworm-slim \
-            /workspace/scripts/build-cataclysm-bn.sh "$TAG" "$VERSION"
+          /workspace/scripts/build-cataclysm-bn.sh "$TAG" "$VERSION" || bash scripts/build-cataclysm-bn.sh "$TAG" "$VERSION"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -64,9 +60,9 @@ jobs:
             Native 64-bit ARM (`aarch64`) build of Cataclysm: Bright Nights with SDL3 graphical tiles and sound.
 
             ### Targeted Platform
-            - **OS / Runtime**: Compiled inside native **Debian 12 Bookworm ARM64** (`GLIBC >= 2.36`).
+            - **OS / Runtime**: Compiled for ARM64 Linux / ChromeOS Crostini (`aarch64`).
             - **Shaders**: Official upstream pre-compiled SPIR-V and MSL shaders.
-            - **Compatibility**: Guaranteed compatibility with ChromeOS Crostini, Debian 12 Bookworm, Ubuntu 22.04 / 24.04 ARM, and 64-bit Raspberry Pi OS.
+            - **Packaging**: Portable `.tar.gz` and installable `.deb` package.
 
             ### Installation via .deb
             ```bash
@@ -78,7 +74,7 @@ jobs:
             ```bash
             tar -xzf cataclysm-bn_${{ steps.get_version.outputs.version }}_linux-arm64.tar.gz
             cd cataclysm-bn-portable-${{ steps.get_version.outputs.version }}-linux-arm64
-            ./run.sh
+            ./cataclysm-launcher
             ```
           files: |
             cataclysm-bn_${{ steps.get_version.outputs.version }}_arm64.deb
