@@ -12,11 +12,25 @@ fi
 echo "==> [1/5] Installing build dependencies..."
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends \
-    build-essential cmake ninja-build mold ccache clang llvm gettext \
+    build-essential cmake ninja-build mold ccache gettext lsb-release wget gnupg software-properties-common \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
     libasound2-dev libpulse-dev git fakeroot ca-certificates curl
+
+echo "==> Setting up LLVM / Clang 22 from apt.llvm.org..."
+wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+sudo add-apt-repository -y "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main"
+sudo apt-get update -y
+sudo apt-get install -y --no-install-recommends clang-22 lld-22 llvm-22
+
+# Configure alternatives so clang/clang++/llvm-ar point to version 22
+sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100 \
+    --slave /usr/bin/clang++ clang++ /usr/bin/clang++-22 \
+    --slave /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 \
+    --slave /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22
+
+clang++ --version
 
 echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
 BUILD_ROOT="/tmp/Cataclysm-BN"
