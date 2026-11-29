@@ -30,6 +30,7 @@ echo "==> Creating C++23 ranges polyfill for Debian 12 (libstdc++-12)..."
 mkdir -p /tmp/Cataclysm-BN/src/compat
 cat << 'EOF' > /tmp/Cataclysm-BN/src/compat/ranges_compat.h
 #pragma once
+#if defined(__cplusplus) && __cplusplus >= 202002L
 #include <vector>
 #include <string>
 #include <set>
@@ -111,6 +112,7 @@ TargetContainer to(R&& r) {
 
 }
 }
+#endif
 EOF
 
 echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
