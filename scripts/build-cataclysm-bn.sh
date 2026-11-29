@@ -9,35 +9,82 @@ if [ -z "$TAG" ] || [ -z "$VERSION" ]; then
     exit 1
 fi
 
-echo "==> [1/5] Installing build dependencies..."
-sudo apt-get update -y
-sudo apt-get install -y --no-install-recommends \
-    build-essential gettext mold ccache \
+export DEBIAN_FRONTEND=noninteractive
+
+echo "==> [1/6] Installing Debian 12 Bookworm build dependencies..."
+apt-get update -y
+apt-get install -y --no-install-recommends \
+    build-essential cmake ninja-build mold ccache gettext patchelf \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
-    libasound2-dev libpulse-dev git fakeroot ca-certificates curl
+    libasound2-dev libpulse-dev libgl1-mesa-dev libgles2-mesa-dev \
+    libegl1-mesa-dev libdrm-dev libgbm-dev libdbus-1-dev libvulkan-dev libudev-dev \
+    git fakeroot ca-certificates curl gnupg
 
-echo "==> [2/5] Cloning Cataclysm-BN (${TAG})..."
+echo "==> [2/6] Installing LLVM 22 + libc++ 22 for Bookworm from apt.llvm.org..."
+curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/apt.llvm.org.gpg
+echo "deb [signed-by=/usr/share/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-22 main" \
+    > /etc/apt/sources.list.d/llvm-22.list
+cat << 'PIN' > /etc/apt/preferences.d/llvm-22
+Package: *
+Pin: origin "apt.llvm.org"
+Pin-Priority: 1001
+PIN
+
+apt-get update -y
+apt-get install -y --no-install-recommends \
+    clang-22 lld-22 llvm-22 libc++-22-dev libc++abi-22-dev libc++1 libc++abi1
+
+update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
+update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
+update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 100
+update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22 100
+
+clang++ --version
+
+echo "==> Verifying C++23 + libc++ + mold toolchain on Bookworm..."
+clang++ -std=c++23 -stdlib=libc++ -fuse-ld=mold -x c++ - -o /tmp/cxx23_check << 'EOF'
+#include <expected>
+#include <format>
+#include <ranges>
+#include <vector>
+#include <iostream>
+int main() {
+    std::expected<int, int> e = 42;
+    std::vector<int> v = {1, 2, 3};
+    auto out = v | std::views::filter([](int x){ return x > 1; }) | std::ranges::to<std::vector>();
+    if (std::ranges::contains(out, 2)) {
+        std::cout << std::format("C++23 check OK: {} {}\n", *e, out.size());
+    }
+    return 0;
+}
+EOF
+/tmp/cxx23_check
+rm -f /tmp/cxx23_check
+
+echo "==> [3/6] Cloning Cataclysm-BN (${TAG})..."
 BUILD_ROOT="/tmp/Cataclysm-BN"
 rm -rf "$BUILD_ROOT"
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git "$BUILD_ROOT"
 
-echo "==> [3/5] Extracting official pre-compiled shaders from upstream release..."
+echo "==> [4/6] Extracting official pre-compiled shaders from upstream release..."
 mkdir -p "$BUILD_ROOT/data"
 curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
     | tar -xz --wildcards --strip-components=2 -C "$BUILD_ROOT/data" "*/data/shaders"
 echo "Extracted pre-compiled shaders into data/shaders:"
 ls -l "$BUILD_ROOT/data/shaders/"
 
-echo "==> [4/5] Configuring CMake with dist-tiles preset and -DBUILD_SHADERCROSS=OFF..."
+echo "==> [5/6] Configuring CMake with dist-tiles preset, libc++, and -DBUILD_SHADERCROSS=OFF..."
 cd "$BUILD_ROOT"
 cmake --preset dist-tiles \
     -DTESTS=OFF \
-    -DBUILD_SHADERCROSS=OFF
+    -DBUILD_SHADERCROSS=OFF \
+    -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
+    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath,\$ORIGIN"
 
-echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
-cmake --build --preset dist-tiles -j $(nproc)
+echo "==> [6/6] Compiling with $(nproc) ARM64 cores..."
+cmake --build --preset dist-tiles -j "$(nproc)"
 
 echo "==> Assembling distribution packages via CMake install..."
 DIST_NAME="cataclysmbn-${VERSION}"
@@ -45,6 +92,15 @@ DIST_DIR="/tmp/${DIST_NAME}"
 rm -rf "$DIST_DIR"
 
 cmake --install build --prefix "$DIST_DIR"
+
+# Bundle Debian 12 Bookworm LLVM 22 libc++ runtime so users need no extra repos
+mkdir -p "$DIST_DIR/lib"
+cp -a /usr/lib/aarch64-linux-gnu/libc++.so.1* "$DIST_DIR/lib/"
+cp -a /usr/lib/aarch64-linux-gnu/libc++abi.so.1* "$DIST_DIR/lib/"
+find "$DIST_DIR/lib" -maxdepth 1 -type f -name "*.so*" -exec patchelf --set-rpath '$ORIGIN' {} +
+if [ -f "$DIST_DIR/json_formatter" ]; then
+    patchelf --set-rpath '$ORIGIN/lib' "$DIST_DIR/json_formatter"
+fi
 
 WORKSPACE_DIR="${GITHUB_WORKSPACE:-/workspace}"
 if [ ! -d "$WORKSPACE_DIR" ]; then
@@ -63,19 +119,19 @@ rm -rf "$DEB_STAGING"
 
 mkdir -p "$DEB_STAGING/DEBIAN"
 mkdir -p "$DEB_STAGING/usr/games"
-mkdir -p "$DEB_STAGING/usr/lib/cataclysm-bn"
 mkdir -p "$DEB_STAGING/usr/share/cataclysm-bn"
 mkdir -p "$DEB_STAGING/usr/share/applications"
 mkdir -p "$DEB_STAGING/usr/share/icons/hicolor/128x128/apps"
 
-# Copy the entire clean installed distribution tree into /usr/share/cataclysm-bn
-cp -r "$DIST_DIR"/* "$DEB_STAGING/usr/share/cataclysm-bn/"
+# Copy the entire clean installed distribution tree (preserving symlinks) into /usr/share/cataclysm-bn
+cp -a "$DIST_DIR"/* "$DEB_STAGING/usr/share/cataclysm-bn/"
 chmod +x "$DEB_STAGING/usr/share/cataclysm-bn/cataclysm-bn-tiles"
 chmod +x "$DEB_STAGING/usr/share/cataclysm-bn/cataclysm-launcher"
 
 # Launcher wrapper in /usr/games
 cat << 'RUNNER' > "$DEB_STAGING/usr/games/cataclysm-bn"
 #!/usr/bin/env bash
+export LD_LIBRARY_PATH="/usr/share/cataclysm-bn/lib:${LD_LIBRARY_PATH:-}"
 cd /usr/share/cataclysm-bn
 exec ./cataclysm-launcher "$@"
 RUNNER
@@ -104,10 +160,10 @@ Section: games
 Priority: optional
 Architecture: arm64
 Maintainer: Raymond Yeung <raymond.yeung@outlook.com.au>
-Depends: libc6 (>= 2.36), libgcc-s1, libstdc++6, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
+Depends: libc6 (>= 2.36), libgcc-s1, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
 Description: Cataclysm: Bright Nights (Native ARM64 Build)
  Turn-based survival game set in a post-apocalyptic world.
- Built natively for ARM64 Linux / ChromeOS Crostini with SDL3 tiles and sound.
+ Built natively on Debian 12 Bookworm ARM64 with LLVM 22 libc++, SDL3 tiles, and sound.
 CTRL
 
 fakeroot dpkg-deb --build "$DEB_STAGING" "${WORKSPACE_DIR}/${PKG_NAME}.deb"
