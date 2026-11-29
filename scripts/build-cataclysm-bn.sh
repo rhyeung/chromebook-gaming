@@ -45,6 +45,7 @@ clang++ --version
 
 echo "==> Verifying C++23 + libc++ + mold toolchain on Bookworm..."
 clang++ -std=c++23 -stdlib=libc++ -fuse-ld=mold -x c++ - -o /tmp/cxx23_check << 'EOF'
+#include <algorithm>
 #include <expected>
 #include <format>
 #include <ranges>
