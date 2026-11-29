@@ -12,7 +12,7 @@ fi
 echo "==> [1/5] Installing build dependencies..."
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends \
-    build-essential cmake ninja-build mold ccache clang llvm \
+    build-essential cmake ninja-build mold ccache clang llvm gettext \
     pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
@@ -34,7 +34,6 @@ echo "==> [4/5] Configuring CMake with dist-tiles preset and -DBUILD_SHADERCROSS
 cd "$BUILD_ROOT"
 cmake --preset dist-tiles \
     -DTESTS=OFF \
-    -DLANGUAGES=none \
     -DBUILD_SHADERCROSS=OFF
 
 echo "==> [5/5] Compiling with $(nproc) ARM64 cores..."
