@@ -1,6 +1,6 @@
 # ARM64 ChromeOS Game Porting & Build Guide
 
-Automated CI/CD build pipelines, native `.deb` / `.tar.gz` packaging, and build recipes for gaming on ARM64 Chromebooks running Linux (Crostini).
+Automated CI/CD build pipelines, native `.deb` / `.tar.gz` packaging, and Android universal `.apk` conversion for gaming on ARM64 Chromebooks running Linux (Crostini) and Android runtime.
 
 ---
 
@@ -18,24 +18,25 @@ Automated CI/CD build pipelines, native `.deb` / `.tar.gz` packaging, and build 
 
 ## Automated CI/CD Release Pipelines
 
-This repository uses **free GitHub Actions native ARM64 runners** (`ubuntu-24.04-arm` - 4 vCPUs, 16 GB RAM) to automatically compile games in the cloud and publish native `.deb` packages and portable `.tar.gz` archives to GitHub Releases.
+This repository uses GitHub Actions to compile games natively for ARM64 and convert official upstream Android App Bundles into universal APKs:
 
-### Release & Tracking Schedule
+- **Free Native ARM64 Runners** (`ubuntu-24.04-arm` - 4 vCPUs, 16 GB RAM) for compiling Linux `.deb` packages and `.tar.gz` portable archives.
+- **Parallel Android Runner** (`ubuntu-latest`) using Google `bundletool` and `aapt2` to convert official `.aab` bundles into ready-to-sideload `.apk` files.
+- **Resilient Unified Release**: Packages are published together to GitHub Releases under tag `cataclysm-bn-<version>`. If one platform encounters an unexpected issue, successful builds are still published without blocking the release.
 
-Each game has its own dedicated, isolated workflow in `.github/workflows/`. Schedulers are staggered daily to avoid resource contention and remain 100% within free API and runner limits:
+### Workflow Triggering
 
-| Game | Workflow File | Trigger Schedule | Upstream Tracking |
+All pipelines are triggered **on-demand (manually)** via GitHub Actions `workflow_dispatch`:
+
+| Game | Workflow File | Trigger Mode | Outputs |
 | :--- | :--- | :--- | :--- |
-| **Cataclysm: Bright Nights** | [`build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml) | Daily @ 04:15 UTC | Checks `cataclysmbn/Cataclysm-BN` releases |
-| *Game 2 (Upcoming)* | `build-<game2>.yml` | Daily @ 04:30 UTC | Staggered offset (+15m) |
-| *Game 3 (Upcoming)* | `build-<game3>.yml` | Daily @ 04:45 UTC | Staggered offset (+30m) |
+| **Cataclysm: Bright Nights** | [`build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml) | Manual (`workflow_dispatch`) | `.deb` (ARM64), `.tar.gz` (ARM64), `.apk` (Android Universal) |
 
-#### How the Automated Release Detection Works:
-1. **Lightweight Check**: Daily at 04:15 UTC, the workflow queries the upstream repository API for the latest published stable release tag (e.g. `v0.13.0`).
-2. **Idempotency Gate**: The workflow queries this repository's releases:
-   - If a release for that tag **already exists**, the pipeline terminates cleanly in **under 3 seconds** without running a build or consuming resources.
-   - If a **new stable release** is detected, the workflow provisions an ARM64 server, compiles the game, packages `.deb` + `.tar.gz`, and attaches them to a new GitHub Release.
-3. **Manual Triggering**: You can also trigger a build at any time from the GitHub Actions tab, optionally specifying any custom release tag.
+#### How to Trigger a Build:
+1. Navigate to the **Actions** tab in this GitHub repository.
+2. Select **Build Cataclysm-BN**.
+3. Click **Run workflow**.
+4. *(Optional)* Enter a specific Cataclysm-BN Git tag (e.g. `v0.13.0`). If left blank, the pipeline automatically detects and builds the latest official stable release.
 
 ---
 
@@ -98,6 +99,18 @@ cmake --build --preset linux-slim -j 2
 ```bash
 ./out/build/linux-slim/cataclysm-tiles
 ```
+
+---
+
+## Android AAB to Universal APK Conversion
+
+If running locally on a system with Java and Android SDK tools installed:
+
+```bash
+./scripts/convert-android-apk.sh "v0.13.0" "0.13.0"
+```
+
+The script fetches Google `bundletool`, creates a signing keystore on the fly, downloads the official upstream `.aab`, and outputs `cataclysm-bn_<version>_android-universal.apk`.
 
 ---
 
