@@ -81,8 +81,7 @@ cd "$BUILD_ROOT"
 cmake --preset dist-tiles \
     -DTESTS=OFF \
     -DBUILD_SHADERCROSS=OFF \
-    -DCMAKE_CXX_FLAGS="-stdlib=libc++" \
-    -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-rpath,\$ORIGIN"
+    -DCMAKE_CXX_FLAGS="-stdlib=libc++"
 
 echo "==> [6/6] Compiling with $(nproc) ARM64 cores..."
 cmake --build --preset dist-tiles -j "$(nproc)"
