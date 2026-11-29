@@ -24,11 +24,11 @@ sudo add-apt-repository -y "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-
 sudo apt-get update -y
 sudo apt-get install -y --no-install-recommends clang-22 lld-22 llvm-22
 
-# Configure alternatives so clang/clang++/llvm-ar point to version 22
-sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100 \
-    --slave /usr/bin/clang++ clang++ /usr/bin/clang++-22 \
-    --slave /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 \
-    --slave /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22
+# Configure alternatives or symlinks so clang/clang++/llvm-ar point to version 22
+sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
+sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
+sudo update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 100
+sudo update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22 100
 
 clang++ --version
 
