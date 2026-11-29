@@ -69,12 +69,16 @@ BUILD_ROOT="/tmp/Cataclysm-BN"
 rm -rf "$BUILD_ROOT"
 git clone --depth 1 --branch "$TAG" https://github.com/cataclysmbn/Cataclysm-BN.git "$BUILD_ROOT"
 
-echo "==> [4/6] Extracting official pre-compiled shaders from upstream release..."
+echo "==> [4/6] Checking for official pre-compiled shaders (v0.13.0+)..."
 mkdir -p "$BUILD_ROOT/data"
-curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
-    | tar -xz --wildcards --strip-components=2 -C "$BUILD_ROOT/data" "*/data/shaders"
-echo "Extracted pre-compiled shaders into data/shaders:"
-ls -l "$BUILD_ROOT/data/shaders/"
+# In v0.13.0+, shaders are bundled in upstream releases. In v0.12.0 and older, no shaders existed.
+if curl -fsSL "https://github.com/cataclysmbn/Cataclysm-BN/releases/download/${TAG}/cbn-linux-tiles-x64-${TAG}.tar.gz" \
+    | tar -xz --wildcards --strip-components=2 -C "$BUILD_ROOT/data" "*/data/shaders" 2>/dev/null; then
+    echo "Extracted pre-compiled shaders into data/shaders:"
+    ls -l "$BUILD_ROOT/data/shaders/" || true
+else
+    echo "No pre-compiled shaders found in upstream release (expected for v0.12.0 and older)."
+fi
 
 echo "==> [5/6] Configuring CMake with dist-tiles preset, libc++, and -DBUILD_SHADERCROSS=OFF..."
 cd "$BUILD_ROOT"
