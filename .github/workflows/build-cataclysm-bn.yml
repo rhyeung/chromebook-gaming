@@ -42,6 +42,18 @@ jobs:
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           echo "version=$CLEAN_VER" >> $GITHUB_OUTPUT
 
+      - name: Setup LLVM 22 Build Tools
+        uses: aminya/setup-cpp@v1
+        with:
+          compiler: llvm-22
+          cmake: true
+          ninja: true
+          setup-cpp: false
+
+      - name: Verify Clang Version
+        run: |
+          clang++ --version
+
       - name: Build and Package Cataclysm-BN ARM64
         env:
           TAG: ${{ steps.get_version.outputs.tag }}
