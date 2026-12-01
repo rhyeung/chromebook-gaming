@@ -11,8 +11,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-. /etc/os-release
-CODENAME="${VERSION_CODENAME:-bookworm}"
+CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-bookworm}")"
 DEB_ARCH="$(dpkg --print-architecture)"
 if [ "$DEB_ARCH" = "amd64" ]; then
     TAR_ARCH="x64"
