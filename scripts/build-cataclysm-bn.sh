@@ -11,20 +11,31 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 
-echo "==> [1/6] Installing Debian 12 Bookworm build dependencies..."
+. /etc/os-release
+CODENAME="${VERSION_CODENAME:-bookworm}"
+DEB_ARCH="$(dpkg --print-architecture)"
+if [ "$DEB_ARCH" = "amd64" ]; then
+    TAR_ARCH="x64"
+else
+    TAR_ARCH="$DEB_ARCH"
+fi
+
+echo "==> [1/6] Installing Debian (${CODENAME} ${DEB_ARCH}) build dependencies..."
 apt-get update -y
 apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build mold ccache gettext patchelf \
-    pkg-config libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
+    pkg-config dpkg-dev libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev \
     libsqlite3-dev libx11-dev libwayland-dev libxkbcommon-dev \
     libxcursor-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev \
     libasound2-dev libpulse-dev libgl1-mesa-dev libgles2-mesa-dev \
     libegl1-mesa-dev libdrm-dev libgbm-dev libdbus-1-dev libvulkan-dev libudev-dev \
     git fakeroot ca-certificates curl gnupg
 
-echo "==> [2/6] Installing LLVM 22 + libc++ 22 for Bookworm from apt.llvm.org..."
+MULTIARCH="$(dpkg-architecture -qDEB_HOST_MULTIARCH)"
+
+echo "==> [2/6] Installing LLVM 22 + libc++ 22 for ${CODENAME} from apt.llvm.org..."
 curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | gpg --dearmor -o /usr/share/keyrings/apt.llvm.org.gpg
-echo "deb [signed-by=/usr/share/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/bookworm/ llvm-toolchain-bookworm-22 main" \
+echo "deb [signed-by=/usr/share/keyrings/apt.llvm.org.gpg] https://apt.llvm.org/${CODENAME}/ llvm-toolchain-${CODENAME}-22 main" \
     > /etc/apt/sources.list.d/llvm-22.list
 cat << 'PIN' > /etc/apt/preferences.d/llvm-22
 Package: *
@@ -43,7 +54,7 @@ update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ran
 
 clang++ --version
 
-echo "==> Verifying C++23 + libc++ + mold toolchain on Bookworm..."
+echo "==> Verifying C++23 + libc++ + mold toolchain on ${CODENAME}..."
 clang++ -std=c++23 -stdlib=libc++ -fuse-ld=mold -x c++ - -o /tmp/cxx23_check << 'EOF'
 #include <algorithm>
 #include <expected>
@@ -87,7 +98,7 @@ cmake --preset dist-tiles \
     -DBUILD_SHADERCROSS=OFF \
     -DCMAKE_CXX_FLAGS="-stdlib=libc++"
 
-echo "==> [6/6] Compiling with $(nproc) ARM64 cores..."
+echo "==> [6/6] Compiling with $(nproc) ${TAR_ARCH} cores..."
 cmake --build --preset dist-tiles -j "$(nproc)"
 
 echo "==> Assembling distribution packages via CMake install..."
@@ -97,10 +108,10 @@ rm -rf "$DIST_DIR"
 
 cmake --install build --prefix "$DIST_DIR"
 
-# Bundle Debian 12 Bookworm LLVM 22 libc++ runtime so users need no extra repos
+# Bundle Debian LLVM 22 libc++ runtime so users need no extra repos
 mkdir -p "$DIST_DIR/lib"
-cp -a /usr/lib/aarch64-linux-gnu/libc++.so.1* "$DIST_DIR/lib/"
-cp -a /usr/lib/aarch64-linux-gnu/libc++abi.so.1* "$DIST_DIR/lib/"
+cp -a "/usr/lib/${MULTIARCH}/libc++.so.1"* "$DIST_DIR/lib/"
+cp -a "/usr/lib/${MULTIARCH}/libc++abi.so.1"* "$DIST_DIR/lib/"
 find "$DIST_DIR/lib" -maxdepth 1 -type f -name "*.so*" -exec patchelf --set-rpath '$ORIGIN' {} +
 if [ -f "$DIST_DIR/json_formatter" ]; then
     patchelf --set-rpath '$ORIGIN/lib' "$DIST_DIR/json_formatter"
@@ -112,12 +123,12 @@ if [ ! -d "$WORKSPACE_DIR" ]; then
 fi
 
 # 1. Portable .tar.gz (matching official Cataclysm-BN release layout)
-PORTABLE_ARCHIVE="${WORKSPACE_DIR}/cataclysm-bn_${VERSION}_linux-arm64.tar.gz"
+PORTABLE_ARCHIVE="${WORKSPACE_DIR}/cataclysm-bn_${VERSION}_linux-${TAR_ARCH}.tar.gz"
 echo "Creating portable archive at: $PORTABLE_ARCHIVE"
 tar -czvf "$PORTABLE_ARCHIVE" -C /tmp "$DIST_NAME"
 
 # 2. Installable .deb package
-PKG_NAME="cataclysm-bn_${VERSION}_arm64"
+PKG_NAME="cataclysm-bn_${VERSION}_${DEB_ARCH}"
 DEB_STAGING="/tmp/${PKG_NAME}"
 rm -rf "$DEB_STAGING"
 
@@ -157,17 +168,23 @@ if [ -f "$BUILD_ROOT/data/osx/AppIcon.iconset/icon_128x128.png" ]; then
   cp "$BUILD_ROOT/data/osx/AppIcon.iconset/icon_128x128.png" "$DEB_STAGING/usr/share/icons/hicolor/128x128/apps/cataclysm-bn.png"
 fi
 
+if [ "$CODENAME" = "trixie" ]; then
+    DEB_DEPENDS="libc6 (>= 2.41), libgcc-s1, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac14, libx11-6, libwayland-client0, libasound2t64, libpulse0"
+else
+    DEB_DEPENDS="libc6 (>= 2.36), libgcc-s1, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0"
+fi
+
 cat << CTRL > "$DEB_STAGING/DEBIAN/control"
 Package: cataclysm-bn
 Version: ${VERSION}
 Section: games
 Priority: optional
-Architecture: arm64
+Architecture: ${DEB_ARCH}
 Maintainer: Raymond Yeung <raymond.yeung@outlook.com.au>
-Depends: libc6 (>= 2.36), libgcc-s1, libsqlite3-0, zlib1g, libfreetype6, libvorbisfile3, libflac12, libx11-6, libwayland-client0, libasound2, libpulse0
-Description: Cataclysm: Bright Nights (Native ARM64 Build)
+Depends: ${DEB_DEPENDS}
+Description: Cataclysm: Bright Nights (Native ${TAR_ARCH} Build)
  Turn-based survival game set in a post-apocalyptic world.
- Built natively on Debian 12 Bookworm ARM64 with LLVM 22 libc++, SDL3 tiles, and sound.
+ Built natively on Debian (${CODENAME} ${DEB_ARCH}) with LLVM 22 libc++, SDL3 tiles, and sound.
 CTRL
 
 fakeroot dpkg-deb --build "$DEB_STAGING" "${WORKSPACE_DIR}/${PKG_NAME}.deb"

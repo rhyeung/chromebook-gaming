@@ -45,15 +45,29 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
 
-  build-arm64:
-    name: Build & Package Linux ARM64
+  build-linux:
+    name: Build & Package Linux (${{ matrix.label }})
     needs: get-version
-    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: ARM64 Bookworm
+            runner: ubuntu-24.04-arm
+            image: debian:bookworm-slim
+            deb_arch: arm64
+            tar_arch: arm64
+          - label: x64 Trixie
+            runner: ubuntu-latest
+            image: debian:trixie-slim
+            deb_arch: amd64
+            tar_arch: x64
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout chromebook-gaming
         uses: actions/checkout@v4
 
-      - name: Build and Package inside Debian 12 Bookworm ARM64 Container
+      - name: Build and Package inside ${{ matrix.image }} Container
         env:
           TAG: ${{ needs.get-version.outputs.tag }}
           VERSION: ${{ needs.get-version.outputs.version }}
@@ -61,36 +75,38 @@ jobs:
           docker run --rm \
             -v "$PWD":/workspace \
             -w /workspace \
-            debian:bookworm-slim \
+            "${{ matrix.image }}" \
             /workspace/scripts/build-cataclysm-bn.sh "$TAG" "$VERSION"
 
-      - name: Verify Packages in Clean Debian 12 Bookworm Container
+      - name: Verify Packages in Clean ${{ matrix.image }} Container
         env:
           VERSION: ${{ needs.get-version.outputs.version }}
+          DEB_ARCH: ${{ matrix.deb_arch }}
+          TAR_ARCH: ${{ matrix.tar_arch }}
         run: |
           docker run --rm \
             -v "$PWD":/workspace \
             -w /workspace \
-            debian:bookworm-slim \
+            "${{ matrix.image }}" \
             bash -euo pipefail -c "
               apt-get update -y
-              apt-get install -y --no-install-recommends \"./cataclysm-bn_${VERSION}_arm64.deb\"
+              apt-get install -y --no-install-recommends \"./cataclysm-bn_${VERSION}_${DEB_ARCH}.deb\"
               echo '=== Shared library check (.deb) ==='
               ldd /usr/share/cataclysm-bn/cataclysm-bn-tiles
               echo '=== Version check (.deb) ==='
               /usr/games/cataclysm-bn --version
               echo '=== Version check (.tar.gz) ==='
-              tar -xzf \"cataclysm-bn_${VERSION}_linux-arm64.tar.gz\" -C /tmp
+              tar -xzf \"cataclysm-bn_${VERSION}_linux-${TAR_ARCH}.tar.gz\" -C /tmp
               /tmp/cataclysmbn-${VERSION}/cataclysm-launcher --version
             "
 
       - name: Upload Linux Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: cataclysm-bn-linux-${{ needs.get-version.outputs.tag }}
+          name: cataclysm-bn-linux-${{ matrix.tar_arch }}-${{ needs.get-version.outputs.tag }}
           path: |
-            cataclysm-bn_${{ needs.get-version.outputs.version }}_arm64.deb
-            cataclysm-bn_${{ needs.get-version.outputs.version }}_linux-arm64.tar.gz
+            cataclysm-bn_${{ needs.get-version.outputs.version }}_${{ matrix.deb_arch }}.deb
+            cataclysm-bn_${{ needs.get-version.outputs.version }}_linux-${{ matrix.tar_arch }}.tar.gz
 
   convert-android:
     name: Convert Upstream Android AAB to APK
@@ -116,12 +132,12 @@ jobs:
 
   publish-release:
     name: Publish Release Assets
-    needs: [get-version, build-arm64, convert-android]
+    needs: [get-version, build-linux, convert-android]
     if: |
       always() &&
       !cancelled() &&
       needs.get-version.result == 'success' &&
-      (needs.build-arm64.result == 'success' || needs.convert-android.result == 'success')
+      (needs.build-linux.result == 'success' || needs.convert-android.result == 'success')
     runs-on: ubuntu-latest
     steps:
       - name: Download Built Artifacts
@@ -143,21 +159,25 @@ jobs:
           body: |
             ## Cataclysm: Bright Nights ${{ needs.get-version.outputs.tag }}
 
-            Release packages for **Linux ARM64** (Chromebook Crostini / Debian / Ubuntu / Pi OS) and universal **Android APK**.
+            Release packages for **Linux ARM64** (Debian 12 Bookworm), **Linux x64** (Debian 13 Trixie), and universal **Android APK**.
 
             ### Assets Included
-            - **Linux ARM64 (.deb)**: Native `aarch64` Debian/Ubuntu package with bundled LLVM 22 libc++ and desktop launcher.
-            - **Linux ARM64 (.tar.gz)**: Standalone portable directory with bundled runtime libraries.
+            - **Linux ARM64 (.deb / .tar.gz)**: Native `aarch64` Debian 12 Bookworm package and portable archive with bundled LLVM 22 libc++.
+            - **Linux x64 (.deb / .tar.gz)**: Native `amd64` Debian 13 Trixie package and portable archive with bundled LLVM 22 libc++.
             - **Android Universal (.apk)**: Universal installable APK converted from the official Cataclysm-BN Google Play App Bundle (AAB).
 
-            ### Linux ARM64 Installation
+            ### Linux Installation
             ```bash
+            # ARM64 (Debian 12 Bookworm)
             sudo apt install ./cataclysm-bn_${{ needs.get-version.outputs.version }}_arm64.deb
+
+            # x64 (Debian 13 Trixie)
+            sudo apt install ./cataclysm-bn_${{ needs.get-version.outputs.version }}_amd64.deb
             ```
 
-            ### Linux ARM64 Portable Archive
+            ### Linux Portable Archive
             ```bash
-            tar -xzf cataclysm-bn_${{ needs.get-version.outputs.version }}_linux-arm64.tar.gz
+            tar -xzf cataclysm-bn_${{ needs.get-version.outputs.version }}_linux-<arm64|x64>.tar.gz
             cd cataclysmbn-${{ needs.get-version.outputs.version }}
             ./cataclysm-launcher
             ```
