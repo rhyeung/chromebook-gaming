@@ -30,13 +30,34 @@ All pipelines are triggered **on-demand (manually)** via GitHub Actions `workflo
 
 | Game | Workflow File | Trigger Mode | Outputs |
 | :--- | :--- | :--- | :--- |
-| **Cataclysm: Bright Nights** | [`build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml) | Manual (`workflow_dispatch`) | `.deb` (ARM64), `.tar.gz` (ARM64), `.apk` (Android Universal) |
+| **Cataclysm: Bright Nights** | [`build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (ARM64 Bookworm & x64 Trixie), `.apk` (Android Universal) |
+| **OpenXcom Extended (`oxce-plus`)** | [`build-openxcom.yml`](.github/workflows/build-openxcom.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
+| **Jagged Alliance 2 (Stracciatella)** | [`build-ja2.yml`](.github/workflows/build-ja2.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 
-#### How to Trigger a Build:
+#### How to Trigger a Build (GitHub UI):
 1. Navigate to the **Actions** tab in this GitHub repository.
-2. Select **Build Cataclysm-BN**.
+2. Select the workflow (**Build Cataclysm-BN**, **Build OpenXcom (oxce-plus)**, or **Build JA2 Stracciatella**).
 3. Click **Run workflow**.
-4. *(Optional)* Enter a specific Cataclysm-BN Git tag (e.g. `v0.13.0`). If left blank, the pipeline automatically detects and builds the latest official stable release.
+4. *(Optional)* Enter a specific tag/branch (or leave blank for the default/latest release).
+
+#### Triggering & Monitoring via `gh` CLI
+```bash
+# Cataclysm: Bright Nights (latest or specific tag)
+gh workflow run build-cataclysm-bn.yml
+gh workflow run build-cataclysm-bn.yml -f version_tag=v0.13.0
+
+# OpenXcom Extended (default oxce-plus or specific branch/tag)
+gh workflow run build-openxcom.yml
+gh workflow run build-openxcom.yml -f ref=v1.0
+
+# JA2 Stracciatella (latest release or specific tag)
+gh workflow run build-ja2.yml
+gh workflow run build-ja2.yml -f version_tag=v0.21.0
+
+# List recent runs and watch live progress
+gh run list --limit 5
+gh run watch <run-id>
+```
 
 ---
 
@@ -99,6 +120,26 @@ cmake --build --preset linux-slim -j 2
 ```bash
 ./out/build/linux-slim/cataclysm-tiles
 ```
+
+---
+
+## 2. OpenXcom Extended (`oxce-plus`)
+
+- **Official Repository**: [MeridianOXC/OpenXcom (`oxce-plus`)](https://github.com/MeridianOXC/OpenXcom/tree/oxce-plus)
+- **Automated Workflow**: [`.github/workflows/build-openxcom.yml`](.github/workflows/build-openxcom.yml)
+- **Build Script**: [`scripts/build-openxcom.sh`](scripts/build-openxcom.sh)
+- **Targets**: Linux x64 (Debian 13 Trixie) first, then Linux ARM64 (Debian 12 Bookworm).
+- **Note**: Requires original *X-COM: UFO Defense* / *Terror from the Deep* game data files in `~/.local/share/openxcom/`.
+
+---
+
+## 3. Jagged Alliance 2 (JA2 Stracciatella)
+
+- **Official Repository**: [ja2-stracciatella/ja2-stracciatella](https://github.com/ja2-stracciatella/ja2-stracciatella)
+- **Automated Workflow**: [`.github/workflows/build-ja2.yml`](.github/workflows/build-ja2.yml)
+- **Build Script**: [`scripts/build-ja2.sh`](scripts/build-ja2.sh)
+- **Targets**: Linux x64 (Debian 13 Trixie) first, then Linux ARM64 (Debian 12 Bookworm) with bundled SDL3 (`-DBUILD_SDL_LIB=ON`).
+- **Note**: Requires original *Jagged Alliance 2* game data files. (Android `.apk` is already provided by upstream releases.)
 
 ---
 
