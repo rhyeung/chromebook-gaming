@@ -47,7 +47,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout chromebook-gaming
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build and Package inside Debian 13 Trixie x64 Container
         env:
@@ -76,7 +76,7 @@ jobs:
             "
 
       - name: Upload Linux x64 Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openxcom-oxce-linux-x64-${{ needs.get-version.outputs.version }}
           path: |
@@ -89,7 +89,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     steps:
       - name: Checkout chromebook-gaming
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Build and Package inside Debian 12 Bookworm ARM64 Container
         env:
@@ -118,7 +118,7 @@ jobs:
             "
 
       - name: Upload Linux ARM64 Artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: openxcom-oxce-linux-arm64-${{ needs.get-version.outputs.version }}
           path: |
@@ -136,7 +136,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Download Built Artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -147,7 +147,7 @@ jobs:
           ls -lh release-assets/
 
       - name: Create or Update GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: "openxcom-${{ needs.get-version.outputs.version }}"
           name: "OpenXcom Extended (${{ needs.get-version.outputs.version }})"
