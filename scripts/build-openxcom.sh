@@ -2,12 +2,12 @@
 set -euo pipefail
 
 REF="${1:-oxce-plus}"
-VERSION="${2:-}"
+BUILD_VERSION="${2:-}"
 
 export DEBIAN_FRONTEND=noninteractive
 
-. /etc/os-release
-CODENAME="${VERSION_CODENAME:-trixie}"
+CODENAME="$(. /etc/os-release && echo "${VERSION_CODENAME:-trixie}")"
+VERSION="$BUILD_VERSION"
 DEB_ARCH="$(dpkg --print-architecture)"
 if [ "$DEB_ARCH" = "amd64" ]; then
     TAR_ARCH="x64"
