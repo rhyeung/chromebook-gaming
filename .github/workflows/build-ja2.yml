@@ -1,0 +1,170 @@
+name: Build JA2 Stracciatella
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'JA2 Stracciatella Git Tag (leave empty for latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  ACTIONS_RUNNER_FORCE_ACTIONS_NODE_VERSION: "node24"
+
+jobs:
+  get-version:
+    name: Resolve Target Version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Determine Target Version
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          USER_INPUT="${{ github.event.inputs.version_tag }}"
+          if [ -n "$USER_INPUT" ]; then
+            TAG="$USER_INPUT"
+          else
+            TAG=$(curl -sL -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/ja2-stracciatella/ja2-stracciatella/releases/latest | jq -r .tag_name)
+          fi
+
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "Error: Failed to resolve ja2-stracciatella release tag." >&2
+            exit 1
+          fi
+
+          CLEAN_VER="${TAG#v}"
+          echo "Target Tag: $TAG (Version: $CLEAN_VER)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+
+  build-x64:
+    name: Build & Package Linux x64 (Trixie)
+    needs: get-version
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout chromebook-gaming
+        uses: actions/checkout@v4
+
+      - name: Build and Package inside Debian 13 Trixie x64 Container
+        env:
+          TAG: ${{ needs.get-version.outputs.tag }}
+          VERSION: ${{ needs.get-version.outputs.version }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/workspace \
+            -w /workspace \
+            debian:trixie-slim \
+            /workspace/scripts/build-ja2.sh "$TAG" "$VERSION"
+
+      - name: Verify Package in Clean Debian 13 Trixie Container
+        env:
+          VERSION: ${{ needs.get-version.outputs.version }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/workspace \
+            -w /workspace \
+            debian:trixie-slim \
+            bash -euo pipefail -c "
+              apt-get update -y
+              apt-get install -y --no-install-recommends \"./ja2-stracciatella_${VERSION}_amd64.deb\"
+              echo '=== Shared library check (.deb) ==='
+              ldd /usr/bin/ja2
+            "
+
+      - name: Upload Linux x64 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ja2-stracciatella-linux-x64-${{ needs.get-version.outputs.tag }}
+          path: |
+            ja2-stracciatella_${{ needs.get-version.outputs.version }}_amd64.deb
+            ja2-stracciatella_${{ needs.get-version.outputs.version }}_linux-x64.tar.gz
+
+  build-arm64:
+    name: Build & Package Linux ARM64 (Bookworm)
+    needs: [get-version, build-x64]
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout chromebook-gaming
+        uses: actions/checkout@v4
+
+      - name: Build and Package inside Debian 12 Bookworm ARM64 Container
+        env:
+          TAG: ${{ needs.get-version.outputs.tag }}
+          VERSION: ${{ needs.get-version.outputs.version }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/workspace \
+            -w /workspace \
+            debian:bookworm-slim \
+            /workspace/scripts/build-ja2.sh "$TAG" "$VERSION"
+
+      - name: Verify Package in Clean Debian 12 Bookworm Container
+        env:
+          VERSION: ${{ needs.get-version.outputs.version }}
+        run: |
+          docker run --rm \
+            -v "$PWD":/workspace \
+            -w /workspace \
+            debian:bookworm-slim \
+            bash -euo pipefail -c "
+              apt-get update -y
+              apt-get install -y --no-install-recommends \"./ja2-stracciatella_${VERSION}_arm64.deb\"
+              echo '=== Shared library check (.deb) ==='
+              ldd /usr/bin/ja2
+            "
+
+      - name: Upload Linux ARM64 Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ja2-stracciatella-linux-arm64-${{ needs.get-version.outputs.tag }}
+          path: |
+            ja2-stracciatella_${{ needs.get-version.outputs.version }}_arm64.deb
+            ja2-stracciatella_${{ needs.get-version.outputs.version }}_linux-arm64.tar.gz
+
+  publish-release:
+    name: Publish Release Assets
+    needs: [get-version, build-x64, build-arm64]
+    if: |
+      always() &&
+      !cancelled() &&
+      needs.get-version.result == 'success' &&
+      (needs.build-x64.result == 'success' || needs.build-arm64.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Built Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Display Artifacts to Publish
+        run: |
+          echo "Assets ready for release:"
+          ls -lh release-assets/
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "ja2-stracciatella-${{ needs.get-version.outputs.tag }}"
+          name: "Jagged Alliance 2 Stracciatella ${{ needs.get-version.outputs.tag }}"
+          body: |
+            ## Jagged Alliance 2 Stracciatella ${{ needs.get-version.outputs.tag }}
+
+            Release packages for **Linux x64** (Debian 13 Trixie) and **Linux ARM64** (Debian 12 Bookworm).
+
+            ### Linux Installation
+            ```bash
+            # x64 (Debian 13 Trixie)
+            sudo apt install ./ja2-stracciatella_${{ needs.get-version.outputs.version }}_amd64.deb
+
+            # ARM64 (Debian 12 Bookworm)
+            sudo apt install ./ja2-stracciatella_${{ needs.get-version.outputs.version }}_arm64.deb
+            ```
+          files: release-assets/*
