@@ -22,7 +22,8 @@ apt-get install -y --no-install-recommends \
     libx11-dev libwayland-dev libxkbcommon-dev libxcursor-dev \
     libxi-dev libxrandr-dev libxss-dev libxtst-dev \
     libasound2-dev libpulse-dev libgl1-mesa-dev libgles2-mesa-dev \
-    libegl1-mesa-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev
+    libegl1-mesa-dev libdrm-dev libgbm-dev libdbus-1-dev libudev-dev \
+    libfltk1.3-dev fluid
 
 echo "==> [2/6] Installing Rust toolchain via rustup..."
 curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
