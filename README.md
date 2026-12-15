@@ -74,62 +74,10 @@ gh run watch <run-id>
 ## 1. Cataclysm: Bright Nights (Cataclysm-BN)
 
 - **Official Repository**: [cataclysmbn/Cataclysm-BN](https://github.com/cataclysmbn/Cataclysm-BN)
-- **Build Configuration**: Tiles (2D graphical) + Audio/Sound, English / Non-translated build (`linux-slim`)
 - **Automated Workflow**: [`.github/workflows/build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml)
-
-### Local Build Instructions (Debian 12 Bookworm ARM64)
-
-If you prefer to compile manually on the Chromebook instead of downloading the pre-built `.deb`:
-
-#### 1. Install Build Dependencies
-```bash
-# Compilers, build tools & linkers
-sudo apt update && sudo apt install -y --no-install-recommends \
-    cmake ninja-build mold clang-22 llvm-22 ccache pkg-config
-
-# X11, Wayland & Audio headers (Required for SDL3 compilation from source)
-sudo apt install -y --no-install-recommends \
-    libx11-dev libwayland-dev libxkbcommon-dev libxcursor-dev \
-    libxi-dev libxrandr-dev libxss-dev libxtst-dev libasound2-dev libpulse-dev
-
-# Compression, font, audio codec and SQLite libraries
-sudo apt install -y --no-install-recommends \
-    libfreetype-dev zlib1g-dev libvorbis-dev libflac++-dev libsqlite3-dev
-```
-
-#### 2. Configure Default Toolchain Alternatives
-```bash
-sudo update-alternatives --install /usr/bin/clang clang /usr/bin/clang-22 100
-sudo update-alternatives --install /usr/bin/clang++ clang++ /usr/bin/clang++-22 100
-sudo update-alternatives --install /usr/bin/llvm-ar llvm-ar /usr/bin/llvm-ar-22 100
-sudo update-alternatives --install /usr/bin/llvm-ranlib llvm-ranlib /usr/bin/llvm-ranlib-22 100
-```
-
-#### 3. Build Command
-```bash
-# Clone source (blobless clone saves bandwidth & disk)
-git clone --filter=blob:none https://github.com/cataclysmbn/Cataclysm-BN.git
-cd Cataclysm-BN
-
-# Prepare shader placeholders (bypasses x86_64 DirectXShaderCompiler on ARM64)
-mkdir -p data/shaders
-for hlsl in src/shaders/*.hlsl; do
-    base=$(basename "$hlsl" .hlsl)
-    touch "data/shaders/${base}.spv"
-    touch "data/shaders/${base}.msl"
-done
-
-# Configure using linux-slim preset without translations and without Shadercross DXC
-cmake --preset linux-slim -DLANGUAGES=none -DBUILD_SHADERCROSS=OFF
-
-# Compile (safe for 4GB RAM with -j 2)
-cmake --build --preset linux-slim -j 2
-```
-
-#### 4. Run Executable
-```bash
-./out/build/linux-slim/cataclysm-tiles
-```
+- **Build Script**: [`scripts/build-cataclysm-bn.sh`](scripts/build-cataclysm-bn.sh)
+- **Targets**: Linux x64 (Debian 13 Trixie), Linux ARM64 (Debian 12 Bookworm), and Android Universal `.apk` (via `bundletool`).
+- **Build Configuration**: Tiles (2D graphical) + Audio/Sound, English / Non-translated build (`linux-slim`).
 
 ---
 
