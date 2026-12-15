@@ -189,7 +189,7 @@ After installing the `.deb` packages with `sudo apt install ./<package>.deb`, co
 - **Config (`~/.ja2/ja2.json`):**
   ```json
   {
-    "game_dir": "/home/z/Games/ja2"
+    "game_dir": "~/Games/ja2"
   }
   ```
 - **Required symlink** (so `/usr/bin/ja2` finds `externalized/`):
