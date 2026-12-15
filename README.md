@@ -153,6 +153,16 @@ cmake --build --preset linux-slim -j 2
 
 ---
 
+## 4. Fallout 1 & 2 CE (`fallout1-ce` / `fallout2-ce`)
+
+- **Official Repositories**: [alexbatalov/fallout1-ce](https://github.com/alexbatalov/fallout1-ce) | [alexbatalov/fallout2-ce](https://github.com/alexbatalov/fallout2-ce)
+- **Automated Workflows**: [`.github/workflows/build-fallout1-ce.yml`](.github/workflows/build-fallout1-ce.yml) | [`.github/workflows/build-fallout2-ce.yml`](.github/workflows/build-fallout2-ce.yml)
+- **Build Script**: [`scripts/build-fallout-ce.sh`](scripts/build-fallout-ce.sh)
+- **Targets**: Linux x64 (Debian 13 Trixie) and Linux ARM64 (Debian 12 Bookworm).
+- **Note**: Requires original *Fallout* / *Fallout 2* data files (`master.dat`, `critter.dat`, `data/`). (Android `.apk` is already provided by upstream releases.)
+
+---
+
 ## Android AAB to Universal APK Conversion
 
 If running locally on a system with Java and Android SDK tools installed:
