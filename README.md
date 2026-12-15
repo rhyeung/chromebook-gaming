@@ -33,6 +33,7 @@ All pipelines are triggered **on-demand (manually)** via GitHub Actions `workflo
 | **Cataclysm: Bright Nights** | [`build-cataclysm-bn.yml`](.github/workflows/build-cataclysm-bn.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (ARM64 Bookworm & x64 Trixie), `.apk` (Android Universal) |
 | **OpenXcom Extended (`oxce-plus`)** | [`build-openxcom.yml`](.github/workflows/build-openxcom.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 | **Jagged Alliance 2 (Stracciatella)** | [`build-ja2.yml`](.github/workflows/build-ja2.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
+| **Fallout 1 & 2 CE (`fallout1-ce` / `fallout2-ce`)** | [`build-fallout-ce.yml`](.github/workflows/build-fallout-ce.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 
 #### How to Trigger a Build (GitHub UI):
 1. Navigate to the **Actions** tab in this GitHub repository.
@@ -53,6 +54,10 @@ gh workflow run build-openxcom.yml -f ref=v1.0
 # JA2 Stracciatella (latest release or specific tag)
 gh workflow run build-ja2.yml
 gh workflow run build-ja2.yml -f version_tag=v0.21.0
+
+# Fallout 1 & 2 CE (both, or single game with optional tag)
+gh workflow run build-fallout-ce.yml
+gh workflow run build-fallout-ce.yml -f game=fallout2-ce -f version_tag=v1.3.0
 
 # List recent runs and watch live progress
 gh run list --limit 5
