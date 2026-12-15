@@ -4,15 +4,10 @@ Automated CI/CD build pipelines, native `.deb` / `.tar.gz` packaging, and Androi
 
 ---
 
-## Target Hardware & Environment
+## Target Architectures & Distros
 
-- **Device Architecture**: ARM64 / aarch64 (ARMv8 big.LITTLE)
-- **CPU**: 4 Cores (2x Cortex-A72 high-performance cores + 2x Cortex-A53 efficiency cores)
-- **Memory (RAM)**: 4.0 GB physical (~2.7 GB allocated to Crostini VM container)
-- **Storage**: 10.0 GB assigned virtual disk (`/dev/vdc`)
-- **Host OS**: ChromeOS (Milestone 125)
-- **Linux Environment**: Debian GNU/Linux 12 (Bookworm) via Crostini container (`penguin`)
-- **Kernel**: Linux 6.6.25 (ChromeOS KVM kernel)
+- **ARM64 (`aarch64`):** Debian 12 (Bookworm) / Debian 13 (Trixie) via Crostini (`penguin`)
+- **x64 (`amd64`):** Debian 13 (Trixie)
 
 ---
 
