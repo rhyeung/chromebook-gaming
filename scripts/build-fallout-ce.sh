@@ -60,7 +60,12 @@ DIST_NAME="${GAME}-${VERSION}"
 DIST_DIR="/tmp/${DIST_NAME}"
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR/usr/bin"
-install -m 755 "build/fallout-ce" "$DIST_DIR/usr/bin/${GAME}"
+if [ -f "build/${GAME}" ]; then
+    BIN_PATH="build/${GAME}"
+else
+    BIN_PATH="build/fallout-ce"
+fi
+install -m 755 "$BIN_PATH" "$DIST_DIR/usr/bin/${GAME}"
 
 # 1. Portable .tar.gz
 PORTABLE_ARCHIVE="${WORKSPACE_DIR}/${GAME}_${VERSION}_linux-${TAR_ARCH}.tar.gz"
