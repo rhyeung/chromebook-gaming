@@ -173,3 +173,34 @@ Once all target games have been compiled and packaged into `.deb` installers, re
 sudo apt purge -y $(grep -v '^#' /home/z/projects/build-packages-log.txt)
 sudo apt autoremove --purge -y
 ```
+
+---
+
+## Post-Install Setup (Debian 13 Trixie ARM64 / Crostini)
+
+After installing the `.deb` packages with `sudo apt install ./<package>.deb`, complete these steps for each game:
+
+### OpenXcom Extended (`openxcom`)
+- **Data directories:** `~/.local/share/openxcom/UFO/` and `~/.local/share/openxcom/TFTD/`
+- **Launch:** `openxcom`
+
+### Jagged Alliance 2 Stracciatella (`ja2`)
+- **Data directory:** `~/Games/ja2/Data/`
+- **Config (`~/.ja2/ja2.json`):**
+  ```json
+  {
+    "game_dir": "/home/z/Games/ja2"
+  }
+  ```
+- **Required symlink** (so `/usr/bin/ja2` finds `externalized/`):
+  ```bash
+  sudo ln -sfn /usr/share/ja2/externalized /usr/bin/externalized
+  ```
+- **Launch:** `ja2`
+
+### Fallout 1 & 2 CE (`fallout1-ce` / `fallout2-ce`)
+- **Data directory:** `~/Games/fallout1/` (ensure `master.dat`, `critter.dat`, and `data/` are lowercase)
+- **Launch** (with Crostini relative mouse warp fix):
+  ```bash
+  cd ~/Games/fallout1 && SDL_MOUSE_RELATIVE_MODE_WARP=1 fallout1-ce
+  ```
