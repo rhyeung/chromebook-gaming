@@ -95,11 +95,11 @@ rm -rf "$DIST_DIR"
 DESTDIR="$DIST_DIR" cmake --install build
 
 # 1. Portable .tar.gz
-PORTABLE_ARCHIVE="${WORKSPACE_DIR}/openttd_${VERSION}_linux-${TAR_ARCH}.tar.gz"
+PORTABLE_ARCHIVE="${WORKSPACE_DIR}/openttd_${VERSION}_${CODENAME}_linux-${TAR_ARCH}.tar.gz"
 tar -czvf "$PORTABLE_ARCHIVE" -C "$DIST_DIR/usr" .
 
 # 2. Installable .deb package
-PKG_NAME="openttd_${VERSION}_${DEB_ARCH}"
+PKG_NAME="openttd_${VERSION}_${CODENAME}_${DEB_ARCH}"
 DEB_STAGING="/tmp/${PKG_NAME}"
 rm -rf "$DEB_STAGING"
 cp -a "$DIST_DIR" "$DEB_STAGING"

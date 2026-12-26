@@ -30,7 +30,7 @@ All pipelines are triggered **on-demand (manually)** via GitHub Actions `workflo
 | **Jagged Alliance 2 (Stracciatella)** | [`build-ja2.yml`](.github/workflows/build-ja2.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 | **Fallout 1 CE (`fallout1-ce`)** | [`build-fallout1-ce.yml`](.github/workflows/build-fallout1-ce.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 | **Fallout 2 CE (`fallout2-ce`)** | [`build-fallout2-ce.yml`](.github/workflows/build-fallout2-ce.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
-| **OpenTTD** | [`build-openttd.yml`](.github/workflows/build-openttd.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (ARM64 Bookworm & x64 Trixie) |
+| **OpenTTD** | [`build-openttd.yml`](.github/workflows/build-openttd.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (ARM64 Trixie & Bookworm, x64 Trixie) |
 
 #### How to Trigger a Build (GitHub UI):
 1. Navigate to the **Actions** tab in this GitHub repository.
@@ -116,7 +116,7 @@ gh run watch <run-id>
 - **Official Repository**: [OpenTTD/OpenTTD](https://github.com/OpenTTD/OpenTTD)
 - **Automated Workflow**: [`.github/workflows/build-openttd.yml`](.github/workflows/build-openttd.yml)
 - **Build Script**: [`scripts/build-openttd.sh`](scripts/build-openttd.sh)
-- **Targets**: Linux ARM64 (Debian 12 Bookworm) first, then Linux x64 (Debian 13 Trixie).
+- **Targets**: Linux ARM64 (Debian 13 Trixie) first, then Linux ARM64 (Debian 12 Bookworm) and Linux x64 (Debian 13 Trixie).
 - **SDL Backend**: Auto-detects SDL2 vs SDL3 from the checked-out tag; uses distro `libsdl2-dev` for SDL2 releases, distro `libsdl3-dev` on Trixie, or builds static SDL3 from source on Bookworm if needed.
 
 ---
