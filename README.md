@@ -30,6 +30,7 @@ All pipelines are triggered **on-demand (manually)** via GitHub Actions `workflo
 | **Jagged Alliance 2 (Stracciatella)** | [`build-ja2.yml`](.github/workflows/build-ja2.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 | **Fallout 1 CE (`fallout1-ce`)** | [`build-fallout1-ce.yml`](.github/workflows/build-fallout1-ce.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
 | **Fallout 2 CE (`fallout2-ce`)** | [`build-fallout2-ce.yml`](.github/workflows/build-fallout2-ce.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (x64 Trixie & ARM64 Bookworm) |
+| **OpenTTD** | [`build-openttd.yml`](.github/workflows/build-openttd.yml) | Manual (`workflow_dispatch`) | `.deb` / `.tar.gz` (ARM64 Bookworm & x64 Trixie) |
 
 #### How to Trigger a Build (GitHub UI):
 1. Navigate to the **Actions** tab in this GitHub repository.
@@ -58,6 +59,10 @@ gh workflow run build-fallout1-ce.yml -f version_tag=v1.1.0
 # Fallout 2 CE (latest release or specific tag)
 gh workflow run build-fallout2-ce.yml
 gh workflow run build-fallout2-ce.yml -f version_tag=v1.3.0
+
+# OpenTTD (latest release or specific tag)
+gh workflow run build-openttd.yml
+gh workflow run build-openttd.yml -f version_tag=15.0
 
 # List recent runs and watch live progress
 gh run list --limit 5
@@ -103,6 +108,16 @@ gh run watch <run-id>
 - **Build Script**: [`scripts/build-fallout-ce.sh`](scripts/build-fallout-ce.sh)
 - **Targets**: Linux x64 (Debian 13 Trixie) and Linux ARM64 (Debian 12 Bookworm).
 - **Note**: Requires original *Fallout* / *Fallout 2* data files (`master.dat`, `critter.dat`, `data/`). (Android `.apk` is already provided by upstream releases.)
+
+---
+
+## 5. OpenTTD
+
+- **Official Repository**: [OpenTTD/OpenTTD](https://github.com/OpenTTD/OpenTTD)
+- **Automated Workflow**: [`.github/workflows/build-openttd.yml`](.github/workflows/build-openttd.yml)
+- **Build Script**: [`scripts/build-openttd.sh`](scripts/build-openttd.sh)
+- **Targets**: Linux ARM64 (Debian 12 Bookworm) first, then Linux x64 (Debian 13 Trixie).
+- **SDL Backend**: Auto-detects SDL2 vs SDL3 from the checked-out tag; uses distro `libsdl2-dev` for SDL2 releases, distro `libsdl3-dev` on Trixie, or builds static SDL3 from source on Bookworm if needed.
 
 ---
 
@@ -157,3 +172,7 @@ After installing the `.deb` packages with `sudo apt install ./<package>.deb`, co
   ```bash
   cd ~/Games/fallout1 && SDL_MOUSE_RELATIVE_MODE_WARP=1 fallout1-ce
   ```
+
+### OpenTTD (`openttd`)
+- **Base graphics/sound/music:** OpenTTD prompts to download **OpenGFX** automatically on first launch (or place OpenGFX/OpenSFX/OpenMSX in `~/.local/share/openttd/baseset/`).
+- **Launch:** `openttd`
